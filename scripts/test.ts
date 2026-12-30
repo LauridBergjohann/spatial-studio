@@ -1,32 +1,19 @@
 import { randomBytes } from 'node:crypto';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { rm, mkdir } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import pg from 'pg';
 import assert from 'node:assert/strict';
 
-const name = 'studio_test_' + randomBytes(6).toString('hex');
-const origin = 'http://127.0.0.1:5182';
-const secret = () => randomBytes(32).toString('hex');
-const email = 'test@example.invalid',
-  password = secret();
-const admin = new pg.Client({
-  host: '127.0.0.1',
-  port: 5481,
-  user: 'studio_admin',
-  database: 'studio',
-  password: process.env.STUDIO_DB_PASSWORD
-});
-Object.assign(process.env, {
-  PORT: '5182',
-  ORIGIN: origin,
-  STUDIO_DATABASE: name,
-  BETTER_AUTH_SECRET: secret(),
-  DELIVERY_KEY: secret(),
-  STUDIO_READER_PASSWORD: secret()
-});
+const name = process.env.STUDIO_DATABASE!;
+assert.ok(
+  process.env.STUDIO_INSTANCE === 'test' && /^studio_test_[a-f0-9]{12}$/.test(name),
+  'Use scripts/isolated.ts'
+);
+const origin = process.env.ORIGIN!,
+  email = 'test@example.invalid',
+  password = randomBytes(32).toString('hex');
 const { db, reader, database } = await import('../src/lib/server/db.ts');
 assert.equal(database, name);
 const { provision } = await import('./provision.ts');
@@ -138,15 +125,9 @@ async function runTests() {
     console.log('Import, Rollen, Sitzung, Freigabe und unabhängiger Abruf erfolgreich.');
   }
 }
-await admin.connect();
-await admin.query('CREATE DATABASE ' + name);
 try {
   await runTests();
 } finally {
   await stop();
   await Promise.all([db.end(), reader.end()]);
-  await admin.query('DROP DATABASE ' + name + ' WITH (FORCE)');
-  await admin.query('DROP ROLE IF EXISTS ' + name + '_reader');
-  await admin.end();
-  await rm('.local/' + name, { recursive: true, force: true });
 }

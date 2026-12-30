@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { readFile, mkdir, writeFile, lstat } from 'node:fs/promises';
+import { readFile, writeFile, lstat } from 'node:fs/promises';
 import { join, basename } from 'node:path';
 import sharp from 'sharp';
 import type { PoolClient } from 'pg';
-import { db, reader, database } from './db.ts';
+import { db, reader, mediaDirectory } from './db.ts';
 import { ContentError, mediaPattern, type Asset } from '../content.ts';
 
-const dir = join(process.cwd(), '.local', database);
+
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 export const limit = 12 * 1024 * 1024;
 export type Stored = Asset & { storage_key: string; digest: string };
@@ -45,7 +45,7 @@ export async function persistImage(
 ) {
   // A retry can recover a complete file even if the process died before COMMIT.
   const key = imported ? digest : randomUUID();
-  await mkdir(dir, { recursive: true });
+  const dir=mediaDirectory(true);
   const path = join(dir, key);
   try {
     await writeFile(path, data, { flag: 'wx', mode: 0o600 });
@@ -75,7 +75,7 @@ async function decode(data: Buffer, declared?: string) {
 }
 export async function bytes(asset: Stored) {
   if (!/^(?:[a-f0-9-]{36}|[a-f0-9]{64})$/.test(asset.storage_key)) throw new Error();
-  const path = join(dir, asset.storage_key);
+  const path = join(mediaDirectory(), asset.storage_key);
   if (!(await lstat(path)).isFile()) throw new Error();
   const data = await readFile(path);
   if (hash(data) !== asset.digest) throw new Error();

@@ -1,6 +1,6 @@
 import { realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { db, database, transaction } from '../src/lib/server/db.ts';
+import { db, database, checkConfig, transaction } from '../src/lib/server/db.ts';
 import { persistImage, type Stored } from '../src/lib/server/media.ts';
 import { publish } from '../src/lib/server/publication.ts';
 import { ContentError, type Draft } from '../src/lib/content.ts';
@@ -42,22 +42,7 @@ async function run() {
     Number.isFinite(cutoff) && cutoff <= Date.now() && (!args[2] || /(Z|[+-]\d\d:\d\d)$/.test(args[2])),
     'Ungültiger oder zukünftiger Stichtag'
   );
-  const dir = resolve('.local', database);
-  const local = await realpath(dir).catch(async (e) => {
-    if (e.code !== 'ENOENT') throw e;
-    const base = await realpath('.local').catch(async (err) => {
-      if (err.code !== 'ENOENT') throw err;
-      return resolve(await realpath('.'), '.local');
-    });
-    return resolve(base, database);
-  });
-  const port = database === 'studio' ? 5181 : 5182;
-  requireValid(
-    local.toLowerCase() === dir.toLowerCase() &&
-      process.env.ORIGIN === 'http://127.0.0.1:' + port &&
-      (await db.query('SELECT current_database() AS name')).rows[0].name === database,
-    'Lokale Zuordnung von Datenbank, Origin und Medien prüfen'
-  );
+  checkConfig();
   const schema = (await db.query("SELECT to_regclass('blog_imports') AS imports")).rows[0].imports;
   requireValid(!apply || schema, 'Zuerst npm run migrate ausführen');
   const root = await realpath(args[1] ?? '../bergjohann-com');

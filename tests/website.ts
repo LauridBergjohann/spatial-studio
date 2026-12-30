@@ -11,7 +11,8 @@ import type { Draft } from '../src/lib/content.ts';
 import { outputs, results, browserSearch, canonical } from './discovery.ts';
 import { database, db } from '../src/lib/server/db.ts';
 
-const site = 'http://127.0.0.1:5184';
+const site = process.env.WEBSITE_ORIGIN!;
+assert.match(site,/^http:\/\/127\.0\.0\.1:\d+$/);
 const root = resolve('../bergjohann-com-studio-test');
 const bundle = join(root, '.svelte-kit/output/server/index.js');
 const token = process.env.DELIVERY_KEY!;
@@ -37,7 +38,7 @@ async function website(mode: 'repository' | 'studio') {
       '--host',
       '127.0.0.1',
       '--port',
-      '5184',
+      new URL(site).port,
       '--strictPort',
       // Read the same build on a separate port while the author's preview keeps running.
       '--bypass-lock'

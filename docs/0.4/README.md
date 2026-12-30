@@ -1,5 +1,7 @@
 # Spatial Studio 0.4a · Modellprüfung
 
+> Historischer Review-Stand. Für die Umsetzung gelten der [Auftrag 0.4b](CODEX-Spatial-Studio-0.4b.md) und der [aktualisierte Entwicklungsplan](Spatial-Studio-Entwicklungsplan-0.4b.md).
+
 **Entscheidungsvorlage.** Redaktion und Auslieferung bleiben auf 0.3. Im [Labor](../../lab/0.4a/) sind die wichtigsten Regeln getrennt von den Anwendungsdaten ausführbar. Der nächste Schritt ist die gemeinsame Bewertung.
 
 | Einstieg | Inhalt |
