@@ -29,6 +29,7 @@ export const handle: Handle = async ({ event, resolve }) => {
       return request.method !== 'GET' ||
         route.startsWith('/proof/') ||
         route === '/structure' ||
+        route === '/collections' ||
         route === '/resources' ||
         route === '/library' ||
         route.startsWith('/thumb/') ||

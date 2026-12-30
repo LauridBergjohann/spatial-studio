@@ -46,7 +46,7 @@
     "test:review-04b": "node scripts/isolated.ts review-04b",
     "test:review-05": "node scripts/isolated.ts review-05",
     "test:review-06": "node scripts/isolated.ts review-06",
-    "test:domains": "node tests/domains.ts && node tests/inventory.ts",
+    "test:domains": "node tests/domains.ts && node tests/inventory.ts && node tests/model-query.ts",
     "collections": "node --env-file=.env scripts/collections.ts",
     "test:review-save": "node scripts/isolated.ts review-save",
     "test:review-07": "node tests/review-07.ts",

@@ -1,3 +1,4 @@
+import { selectModels } from '../model-query.ts';
 import { domainEdges, composeModels } from './domain-output.ts';
 import { checkDomain } from './domain-store.ts';
 import { interpolate } from '../website.ts';
@@ -214,6 +215,34 @@ export function inspect(
     let linked: Item | undefined;
     for (const [name, value] of Object.entries(obj)) {
       const pointer = p + '/' + escapePart(name);
+      if (obj.type === 'cardGrid' && obj.modelQuery && (name === 'modelQuery' || name === 'list')) {
+        if (name === 'list') continue;
+        try {
+          if (obj.modelQuery.name === 'similar') throw Error('Empfehlungen benötigen ein Modell');
+          if (obj.modelQuery.name === 'series') {
+            const series = items.get(obj.modelQuery.seriesId);
+            if (!series || series.draft.domain !== 'series') throw Error('Serie fehlt');
+            edges.push({ pointer, role: 'series', locale: l, target: series.id });
+          }
+          const found = selectModels(
+            [...items.values()]
+              .filter((x) => x.draft.domain === 'model')
+              .map((x) => ({ id: x.id, ...x.draft })),
+            l,
+            obj.modelQuery
+          );
+          result.list = found.map((x) => ({
+            id: items.get(x.id)!.source_key,
+            title: x.title[l],
+            description: x.description[l],
+            image: { src: x.poster, alt: x.title[l] },
+            href: href(l, context.paths.get(x.id)![l])
+          }));
+        } catch (e) {
+          issue(pointer, 'query', (e as Error).message);
+        }
+        continue;
+      }
       if (
         name === 'body' &&
         typeof value === 'string' &&
@@ -319,6 +348,14 @@ export function inspect(
       }
       result[name] = walk(value, pointer, name === 'action' && p.includes('/events/') ? obj : undefined);
     }
+    if (obj.type === 'cardGrid' && obj.modelQuery && !result.list?.length)
+      return {
+        id: obj.id,
+        title: obj.title,
+        type: 'richText',
+        body: l === 'de' ? 'Noch keine Modelle.' : 'No models yet.',
+        format: 'text'
+      };
     if (linked && result.labelMode === 'auto') {
       const text = linked.draft.title?.[l];
       if (!text) issue(p + '/href', 'label', 'Zieltitel fehlt');

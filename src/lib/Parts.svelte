@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ModelList from './ModelList.svelte';
   import Parts from './Parts.svelte';
   import { type Fields, type Asset, type Locale, localize, trans } from './content.ts';
   import { seed, shapes, entry, geometry, type Shape } from './catalogue.ts';
@@ -390,11 +391,17 @@
       </select>
     </label>
   {/if}
+  {#if kind === 'cardGrid' && base && !['model-topics', 'project-library'].includes(obj.id)}<ModelList
+      {obj}
+      {own}
+      {lang}
+      {remember}
+    />{/if}
   {#each Object.entries(fields) as [k, role]}
     {const label = $derived(captions[k] ?? k)}
     {const v = $derived(obj[k])}
     {const unit = $derived(role.slice(0, -2))}
-    {#if (kind === 'hero' && ['image', 'video'].includes(k)) || (kind === 'event' && ((k === 'media' && obj.image) || (k === 'image' && (obj.media || !obj.image))))}
+    {#if (kind === 'cardGrid' && k === 'list' && obj.modelQuery) || (kind === 'hero' && ['image', 'video'].includes(k)) || (kind === 'event' && ((k === 'media' && obj.image) || (k === 'image' && (obj.media || !obj.image))))}
       <!-- Auswahl des Medientyps steuert diese alternativen Felder. -->
     {:else if role === 'text' || role === 'code' || (role === 'description' && (v == null || typeof localize(v, lang) === 'string'))}
       {#if role === 'code'}<label>

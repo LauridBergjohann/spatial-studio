@@ -8,6 +8,7 @@
     label,
     profile,
     lang,
+    shared = false,
     external = false,
     optional = false,
     remember
@@ -17,6 +18,7 @@
     label: string;
     profile: string;
     lang: Locale;
+    shared?: boolean;
     external?: boolean;
     optional?: boolean;
     remember: () => void;
@@ -27,14 +29,20 @@
     opener: HTMLButtonElement;
   let url = $derived(localize(obj[field], lang) ?? '');
   function set(v: string) {
-    if (both) obj[field] = v;
+    if (shared && field === 'src' && obj[field] !== v) {
+      delete obj.small;
+      delete obj.thumbnail;
+      delete obj.width;
+      delete obj.height;
+    }
+    if (both || shared) obj[field] = v;
     else translated(obj, field, lang, v);
     if (!v && optional && (!obj[field] || (!obj[field].de && !obj[field].en))) delete obj[field];
   }
   function select(a: Asset) {
     remember();
     set(privateUrl(a.id));
-    if (field === 'src' && a.width) {
+    if (!shared && field === 'src' && a.width) {
       for (const k of ['width', 'height'] as const)
         if (both) obj[k] = a[k];
         else translated(obj, k, lang, a[k]);
@@ -77,9 +85,9 @@
         · {localize(obj.width, lang)} × {localize(obj.height, lang)}{/if}
     </small>
   {/if}
-  <label class="inline">
-    <input type="checkbox" bind:checked={both} />Nächste Auswahl für DE und EN
-  </label>
+  {#if !shared}<label class="inline">
+      <input type="checkbox" bind:checked={both} />Nächste Auswahl für DE und EN
+    </label>{/if}
   {#if optional && url}<button
       onclick={() => {
         remember();

@@ -351,6 +351,12 @@
   </aside>
   {#if current && d}
     <main class={{ front: tab === 'Inhalt' }}>
+      {#if current.family === 'model'}<a
+          class="button primary"
+          href={'/sammlungen?id=' + current.id + '&lang=' + lang}
+        >
+          Modell unter Sammlungen bearbeiten →
+        </a>{/if}
       <div class="bar">
         <div>
           <small>{category(current)} · {lang.toUpperCase()} · v{detail.version}</small>
@@ -521,7 +527,7 @@
             <h2>{category(current)}</h2>
             <p>
               {d.template === 'model'
-                ? 'Die Modelldaten stammen aus dem Katalog.'
+                ? 'Das Modell besitzt einen eigenen Editor.'
                 : 'Die bestehende Website rendert die Abschnitte dieser Seite.'} Die Adresse bleibt an die
               Vorlage gebunden.
             </p>

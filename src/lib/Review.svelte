@@ -65,6 +65,7 @@
         data = result;
         target =
           result.changes.find((x: Fields) => x.id === current.id && x.path !== undefined)?.id ??
+          result.changes.find((x: Fields) => x.path && x.fields.length)?.id ??
           result.changes.find((x: Fields) => x.path === '')?.id ??
           '';
         show = preview;
@@ -100,11 +101,13 @@
         class="link"
         target="_blank"
         rel="noopener"
-        href={x.kind === 'post'
-          ? '/editor/' + x.source_key
-          : x.group_id
-            ? '/website?group=' + x.group_id
-            : (x.area ? '/navigation' : '/seiten') + '?id=' + x.id}
+        href={x.family
+          ? '/sammlungen?id=' + x.id
+          : x.kind === 'post'
+            ? '/editor/' + x.source_key
+            : x.group_id
+              ? '/website?group=' + x.group_id
+              : (x.area ? '/navigation' : '/seiten') + '?id=' + x.id}
       >
         Zur Fundstelle · {name(x.id)} ↗
       </a>{/each}
@@ -124,7 +127,10 @@
         <div class="between">
           <span>
             {name(x.id)}
-            <small> · {x.kind} · v{x.version} {x.live ? ' / aktiv v' + x.live : ' / privat'}</small>
+            <small>
+              · {x.family ?? x.kind} · v{x.version}
+              {x.live ? ' / aktiv v' + x.live : ' / privat'}
+            </small>
           </span>
           <select aria-label={name(x.id)} bind:value={selected[x.id]}>
             <option value="">Unberührt</option><option value="include">Entwurf v{x.version}</option>
@@ -218,6 +224,14 @@
         </small>
       {/each}
     {/if}
+    {#each data.changes.filter((x: Fields) => x.cards?.length) as x}
+      <details open>
+        <summary>{name(x.id)} · {x.lang.toUpperCase()} · Karten</summary>
+        {#each x.cards as card}
+          <p>{card.list} · {card.name} · {card.from ?? '–'} → {card.to ?? '–'} · {card.reason}</p>
+        {/each}
+      </details>
+    {/each}
     {#if data.paths.length}
       <h2>Adressen im Teilbaum</h2>
       {#each data.paths as path}

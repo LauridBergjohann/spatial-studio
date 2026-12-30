@@ -2,6 +2,7 @@ import type { Client } from './records.ts';
 import type { Fields } from '../content.ts';
 import { decorated } from './website.ts';
 import { preview } from './publication.ts';
+import { listChanges } from '../model-query.ts';
 function diff(out: Fields[], a: any, b: any, path = '') {
   if (a === b) return;
   if ((typeof a === 'object' && a) || (typeof b === 'object' && b)) {
@@ -32,8 +33,10 @@ export async function comparison(c: Client, active: string, release: string) {
     index.delete(key);
     if (x.payload?.fileId) continue;
     diff(fields, previous?.payload, x.payload);
+    const cards = listChanges(previous?.payload, x.payload);
     changes.push({
       id: x.document_id,
+      cards,
       lang: x.locale,
       path: x.payload.slug,
       ...(x.payload.titleSource ? { title: x.payload.seoTitle, source: x.payload.titleSource } : {}),

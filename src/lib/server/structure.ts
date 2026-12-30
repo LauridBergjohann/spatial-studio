@@ -203,7 +203,7 @@ export async function edit(c: Client, q: Fields) {
     requireValue(
       (
         await c.query(
-          "SELECT id FROM content_items WHERE id=ANY($1) AND kind IN ('catalog','page','post','menu')",
+          "SELECT id FROM content_items WHERE id=ANY($1) AND (kind IN ('catalog','page','post','menu') OR (kind='object' AND draft ? 'domain'))",
           [selection.map((x) => x.id)]
         )
       ).rowCount === selection.length,
@@ -253,6 +253,7 @@ export async function edit(c: Client, q: Fields) {
   const item = docs.find((x) => x.id === q.id);
   requireValue(item && item.version === q.version, 'Versionskonflikt · Entwurf erneut laden');
   const d = item.draft;
+  requireValue(!d.domain, 'Modell unter Sammlungen bearbeiten');
   if (item.kind === 'menu') {
     if (d.global) {
       requireValue(q.action === 'save', 'Website-Aktion prüfen');

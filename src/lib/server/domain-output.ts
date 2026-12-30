@@ -1,3 +1,4 @@
+import { selectModels } from '../model-query.ts';
 import { localize, mediaPattern, type Fields, type Locale } from '../content.ts';
 import { requireValue, type Item, type Edge } from './records.ts';
 import type { AssetRow, Usage } from './posts.ts';
@@ -67,9 +68,12 @@ export function domainEdges(
 
 export function composeModels(outputs: Projection[], assets: Map<string, AssetRow>, l: Locale) {
   const byId = new Map(outputs.map((o) => [o.item.id, o]));
-  const models = outputs
+  const source = outputs
     .filter((o) => o.item.draft.domain === 'model')
-    .sort((a, b) => a.item.draft.rank - b.item.draft.rank || a.item.id.localeCompare(b.item.id));
+    .map((o) => ({ id: o.item.id, ...o.item.draft }));
+  const models = selectModels(source, l, { name: 'overview', limit: 1000, order: 'rank' }).map((x) =>
+    byId.get(x.id)!
+  );
   const grid = outputs.find((x) => x.item.source_key === 'brick-design' && x.item.kind === 'catalog');
   if (!models.length && !outputs.some((o) => o.item.draft.domain)) return;
   requireValue(grid, 'Modellübersicht fehlt');
@@ -162,7 +166,9 @@ export function composeModels(outputs: Projection[], assets: Map<string, AssetRo
         items: story.included.items.map(({ _key, ...r }: Fields) => r)
       }
     };
-    m.related = d.related.map((r: Fields) => cards.get(r.id));
+    m.related = (
+      d.query ? selectModels(source, l, d.query, { id: o.item.id, ...d }, d.related) : d.related
+    ).map((r: Fields) => cards.get(r.id));
     const seen = new Set<string>();
     m.collections = d.collections.map((u: Fields, i: number) => {
       const g = doc(u.id);

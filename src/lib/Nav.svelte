@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Layers from '@lucide/svelte/icons/layers';
   import Globe from '@lucide/svelte/icons/globe';
   import Images from '@lucide/svelte/icons/images';
   import FileText from '@lucide/svelte/icons/file-text';
@@ -14,6 +15,9 @@
     <Images size={18} />Medien
   </a>
   <a href="/seiten" aria-current={area === 'pages' ? 'page' : undefined}><Panels size={17} />Seiten</a>
+  <a href="/sammlungen" aria-current={area === 'domains' ? 'page' : undefined}>
+    <Layers size={17} />Sammlungen
+  </a>
   <a href="/navigation" aria-current={area === 'menus' ? 'page' : undefined}>
     <Menu size={17} />Navigation
   </a>

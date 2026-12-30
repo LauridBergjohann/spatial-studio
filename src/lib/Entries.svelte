@@ -13,6 +13,7 @@
     lang,
     remember,
     children,
+    caption,
     create
   }: {
     obj: Fields;
@@ -22,6 +23,7 @@
     lang: Locale;
     remember: () => void;
     children: Snippet<[Fields, number]>;
+    caption?: (r: Fields) => string;
     create?: () => Fields;
   } = $props();
   let localized = $derived(!!obj[field] && !Array.isArray(obj[field]) && typeof obj[field] === 'object'),
@@ -32,6 +34,7 @@
     search = $state(''),
     node: HTMLDivElement;
   function name(row: Fields, i: number) {
+    if (caption) return caption(row);
     const a = localize(row, lang);
     return [
       a.date ?? a.start,
@@ -63,6 +66,7 @@
   function add(copy?: Fields) {
     remember();
     const next = copy ? clone(copy) : (create?.() ?? seed(kind));
+    if (copy) next._key = crypto.randomUUID();
     if (copy && next.id) next.id = 'item-' + crypto.randomUUID();
     if (copy && next.itemKey) next.itemKey = next.id;
     if (copy && kind === 'category') for (const e of next.events) e.id = 'event-' + crypto.randomUUID();
