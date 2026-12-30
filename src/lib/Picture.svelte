@@ -51,6 +51,7 @@
       image.height = asset.height;
     }
   }
+  const retry = new Map<string, string>();
   async function upload() {
     const file = input.files?.[0];
     if (!file) return;
@@ -58,9 +59,13 @@
     uploading = true;
     const body = new FormData();
     body.set('image', file);
+    const key = [file.name, file.size, file.lastModified].join('|');
+    if (!retry.has(key)) retry.set(key, crypto.randomUUID());
+    body.set('retry', retry.get(key)!);
     input.value = '';
     try {
       const asset = await action<Asset>('upload', body);
+      retry.delete(key);
       assets.unshift(asset);
       select(asset);
     } catch (e) {

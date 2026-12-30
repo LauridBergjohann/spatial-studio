@@ -1,4 +1,4 @@
-import {prepareFile} from './formats.ts'
+import { prepareFile } from './formats.ts';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { db, transaction } from './db.ts';
@@ -110,8 +110,8 @@ export async function receive(data: FormData) {
   const target = data.has('id')
     ? z.object(base).parse({ id: data.get('id'), version: Number(data.get('version')) })
     : undefined;
-  const {image,spec}=await prepareFile(f)
-  return transaction(c=>ingest(c,image,String(data.get('retry')),target,{spec}))
+  const { image, spec } = await prepareFile(f);
+  return transaction((c) => ingest(c, image, String(data.get('retry')), target, { spec }));
 }
 const active = `SELECT DISTINCT file_id FROM release_files JOIN activations USING(release_id) JOIN active_release USING(generation)`;
 const versions = `SELECT f.*,row_number() OVER(PARTITION BY media_id ORDER BY created_at,id)::int AS n FROM file_access f`;
@@ -190,12 +190,17 @@ export async function detail(c: Client, id: string): Promise<Detail> {
  'Entwurf' stage,NULL::uuid release,NULL::bigint generation,d.version IS DISTINCT FROM b.released_version dirty
  FROM content_refs r JOIN content_items d ON r.source_id=d.id LEFT JOIN documents b ON d.source_key=b.id
  WHERE revision_id IS NULL AND r.file_id IN(SELECT id FROM related)
+ UNION ALL SELECT d.id,d.source_key,d.kind,p.locale,p.pointer||r.pointer,r.role,d.version,d.draft,r.file_id,
+ 'Entwurf',NULL::uuid,NULL::bigint,false
+ FROM content_refs p JOIN content_items d ON d.id=p.source_id JOIN content_refs r ON r.source_id=p.target_id AND r.locale=p.locale
+ WHERE p.revision_id IS NULL AND p.role='embed' AND r.revision_id IS NULL AND r.file_id IN(SELECT id FROM related)
  UNION ALL SELECT d.id,d.source_key,d.kind,f.locale,f.pointer,f.role,r.version,r.snapshot,f.file_id,
  CASE WHEN o.generation=$2 THEN 'Aktiv' ELSE 'Historie' END,o.release_id,o.generation,false
  FROM release_files f JOIN outputs o USING(release_id) JOIN release_members l USING(release_id,document_id)
  JOIN core_revisions r ON r.id=l.revision_id JOIN content_items d ON d.id=f.document_id
  WHERE f.file_id IN(SELECT id FROM related))
- SELECT l.id,key,kind,locale,pointer,role,version,file,stage,release,generation,dirty,v.n,v.allowed,
+ SELECT l.id,key,kind,locale,pointer,role,version,file,stage,release,generation,dirty,v.n,v.allowed,v.source_file,v.recipe->>'page' page,
+ (SELECT src.n FROM versions src WHERE src.id=v.source_file) source_version,
  coalesce(draft->'title'->>locale,draft->>'name',key) label,
  CASE WHEN pointer LIKE '/sections/%' THEN draft->'sections'->(split_part(pointer,'/',3)::int)->>'id' END section
  FROM links l JOIN related v ON v.id=file ORDER BY generation DESC NULLS FIRST,key,locale,pointer`,

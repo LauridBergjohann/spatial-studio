@@ -54,6 +54,8 @@ Die 0.3-Daten sind vollständig zugeordnet. Historische Ausgaben, Medien und Lin
 
 ### 0.5 · Zentrale Mediathek
 
+**Umsetzung** · [Bildworkflow](../0.5/Medien.md), [Typen und überprüfbare Beispiele](../0.5/Profile.md) und [Reviewkorrekturen](../0.5/Review.md). Die vier folgenden Ausbaustufen und der abschließende lokale Gesamttest bleiben Ausblick. Eine Freigabe für Produktion ist damit nicht verbunden.
+
 - Gemeinsamer Medienwähler, Upload, Suche, Filter, Sammlungen, Metadaten, Alternativtexte pro Sprache, Rechte, Herkunft, Vorschau und Versionsverlauf. Verwendungen je Datei und logischem Medium mit direktem Sprung zur Fundstelle zeigen.
 - Zuerst Bilder, PDFs und Dokumentseiten. Danach Videos, externe Quellen, GLB, HDR-Umgebungen und zusammengehörige Modellpakete. Originale, bewusst gewählte Alternativen und regenerierbare Ableitungen getrennt behandeln.
 - Austausch gezielt für eine Verwendung oder nach Auswahl für mehrere Verwendungen anbieten. Auswirkungen vor der Veröffentlichung zeigen. Rechtebedingte Sperren und betroffene ältere Releases nachvollziehbar machen.
@@ -64,6 +66,8 @@ Ein Bild lässt sich an einer Stelle ersetzen. Die übrigen Stellen verwenden di
 
 ### 0.6 · Seiten, Navigation und komfortable Verlinkung
 
+Vor der Umsetzung den Übergang von `catalog` zu redaktionellen Seiten entwerfen. Der bestehende Identitätsschutz verhindert einen direkten Typwechsel. Die Übernahme muss die bisherige UUID, den Permalink, alle historischen URLs und die Wiederherstellbarkeit früherer Releases erhalten.
+
 - Seitenbaum für Anlegen, Duplizieren, Verschieben, Sortieren, Archivieren und Wiederherstellen. Pfade, SEO, Anker, Breadcrumbs, Menüs und Footer über die vorhandenen Regeln aus 0.4b bearbeiten. Beim Umzug URL-Erhalt oder Neuberechnung mit Folgen für Nachfahren anzeigen.
 - Linkauswahl über Titel, Slug oder ID, optional mit Abschnitt. Eingefügte eigene Adressen erkennen. Freien Linktext oder aktuellen übersetzten Seitentitel unterstützen. Eingehende Verweise, bisherige Pfade und „Link kopieren“ auf allen routenfähigen Inhalten anbieten.
 - Eine einfache Seite wie „Schiffe“ und eine neue Unterseite zuerst ausliefern. Standardseiten über generisches Routing bedienen. Spezialvorlagen registrieren. Die echte lokale Website als geschützte Vorschau nutzen.
@@ -73,6 +77,8 @@ Ein Bild lässt sich an einer Stelle ersetzen. Die übrigen Stellen verwenden di
 Eine zweisprachige Unterseite ohne Build anlegen, im Menü verlinken, umbenennen, zweimal verschieben und aus dem Menü entfernen. Direkte Links, Altpfade, Teilen-URL und Sichtbarkeit verhalten sich jeweils wie vorgesehen.
 
 ### 0.7 · Page Sections und globale Inhalte
+
+Den Medienwähler von 0.5 für sämtliche passenden Felder wiederverwenden.
 
 - Die tatsächlich verwendeten Section-Typen in einem Verzeichnis mit Formatversion, Defaults, Validierung, Eingabefeldern und Vorschau erfassen. Für Timeline, verschachtelte Grids, Dokumentvorschauen, Vergleich und Videokapitel passende Bearbeitungsansichten ergänzen.
 - Alle Standardseiten einschließlich der Beispielseite sowie globale Texte, Website-Name, Autorenangaben, Social Links, SEO-Vorgaben, Markenelemente und Footer übernehmen. Platzhalter und technische Schlüssel schützen. Die übernommenen Seiten behalten die UUIDs des Übergangskatalogs.
@@ -91,6 +97,8 @@ Standardseiten, Werdegang, Veröffentlichungen und Hobbys sind ohne manuelle JSO
 Ein siebtes Testmodell erscheint mit Detailseite, Vorschau, Downloads, Verweisen, Suche, Teilen-Link und Sitemap. Dafür braucht es weder eine handgepflegte zweite Karte noch eine zusätzliche SvelteKit-Route.
 
 ### 0.9 · Räumliche Inhalte und Szenen
+
+Objekte, Platzierungen und Szenen auf versionierten Ressourcenpaketen aus 0.5 aufbauen.
 
 | Ebene | Redaktionell gepflegte Informationen |
 | --- | --- |

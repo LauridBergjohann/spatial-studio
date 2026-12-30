@@ -1,8 +1,10 @@
-# Spatial Studio 0.4b
+# Spatial Studio 0.5
+
+[Mediathek und Einzelwechsel](docs/0.5/Medien.md) · [Medienprofile und Grenzen](docs/0.5/Profile.md) · [Korrekturen an 0.4b](docs/0.5/Review.md)
 
 [Abnahmetests](docs/0.4/Abnahme.md) · [Datenmodell und API](docs/0.4/Kern-0.4b.md) · [Übernahme und Rückkehr](docs/0.4/Wechsel.md) · [Plan](docs/0.4/Spatial-Studio-Entwicklungsplan-0.4b.md)
 
-**Bestehende Installation** · Mit der passenden lokalen Konfiguration genügen `docker compose up -d --wait` und `npm start`. In der getrennten Website-Kopie `npm run preview:blog` ausführen. Für einen 0.3-Bestand zuerst die Übernahmeanleitung lesen. Keine weitere Owner-Einrichtung und kein erneuter Quellenimport.
+**Bestehende Installation von 0.5** · Mit der passenden lokalen Konfiguration genügen `docker compose up -d --wait` und `npm start`. In der getrennten Website-Kopie `npm run preview:blog` ausführen. Für einen 0.3-Bestand zuerst die Übernahmeanleitung lesen. Keine weitere Owner-Einrichtung und kein erneuter Quellenimport.
 
 Lokale Blogredaktion für Deutsch und Englisch mit SvelteKit, Better Auth, Page Sections 0.14 und PostgreSQL 18. Eine Freigabe aktualisiert beide Sprachen und die Medien gemeinsam. Die lokale Website-Kopie zeigt neue Freigaben nach einem normalen Neuladen. Es gibt keine Verbindung zur produktiven Website.
 
@@ -21,7 +23,7 @@ npm run migrate
 npm run owner
 ```
 
-`setup` erzeugt einmalig eine private `.env` mit zufälligen, voneinander unabhängigen Schlüsseln. Die Datei zusammen mit den lokalen Daten aufbewahren. `migrate` spielt die nummerierten SQL-Dateien aus `migrations/` in einer Transaktion ein. Der PostgreSQL-Port ist ausschließlich über `127.0.0.1:5482` erreichbar.
+`setup` erzeugt einmalig eine private `.env` mit zufälligen, voneinander unabhängigen Schlüsseln. Die Datei zusammen mit den lokalen Daten aufbewahren. `migrate` spielt die nummerierten SQL-Dateien aus `migrations/` in einer Transaktion ein. Der PostgreSQL-Port ist ausschließlich über `127.0.0.1:5483` erreichbar.
 
 Bei `owner` eine lokale E-Mail-Adresse und zweimal ein Passwort mit 12 bis 128 Zeichen eingeben. Die Eingabe des Passworts bleibt unsichtbar. Es wird keine E-Mail verschickt. Es gibt genau ein Konto. Die Einrichtung ist nur im Terminal möglich.
 
@@ -138,7 +140,7 @@ Fehler liefern JSON mit `error`. Fehlende oder falsche Schlüssel ergeben 401, f
 
 - Die Formulare unterstützen `richText`, `image`, `mediaText` und `comparison`. Über **Weitere per JSON** lassen sich auch `heading`, `panel`, `code` und `hero` ohne Video verwenden. Verschachtelte Sprachpaare werden vor der Paketvalidierung aufgelöst. Erweiterungsfelder bleiben im Entwurf und in den Revisionen. Für die Auslieferung gilt eine Positivliste.
 - Private Bilder sind über `/private/<uuid>` nur mit Sitzung lesbar. Unterstützt werden einzelne JPEG-, PNG- und WebP-Bilder bis 12 MiB, 32 Megapixel und 8192 Pixel pro Seite. Sharp decodiert und orientiert die Bilder und speichert sie ohne Originalmetadaten neu. Die Bilddateien können sich daher vom Original unterscheiden.
-- Jede Ersetzung bekommt eine neue ID. Eine Freigabe prüft die gespeicherten Dateien einschließlich Prüfsumme, legt eine unveränderliche Revision an und schaltet Sprachfassungen sowie Bildversionen in einer Transaktion frei. Bereits freigegebene Bild-URLs bleiben gültig. Rücknahmen und Rücksprünge erfolgen über den Freigabebefehl.
+- Jede Ersetzung bekommt eine neue ID. Eine Freigabe prüft die gespeicherten Dateien einschließlich Prüfsumme, legt eine unveränderliche Revision an und schaltet Sprachfassungen sowie Bildversionen in einer Transaktion frei. Bereits freigegebene Datei-URLs bleiben bis zu Sperre oder Fristablauf gültig. Rücknahmen und Rücksprünge erfolgen über den Freigabebefehl.
 - Die Anwendung ist ausschließlich für den lokalen Einzelplatzbetrieb vorgesehen. Der Leseschlüssel gewährt keinen Redaktionszugang. Better Auth verwendet serverseitige Sitzungen. Öffentliche Auth-Endpunkte sind nicht eingebunden.
 
 ## Prüfen
@@ -148,7 +150,10 @@ Docker starten, `npm run setup` und `docker compose up -d --wait` ausführen. Fa
 ```powershell
 npm run check
 npm run build
+npm run test:review-04b
 npm run test:core
+npm run test:media
+npm run test:resources
 npm run test:upgrade
 npm test
 npm test -- ../bergjohann-com-studio-test

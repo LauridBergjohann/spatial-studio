@@ -14,7 +14,7 @@ const test = 'studio_test_' + randomBytes(6).toString('hex'),
   password = secret();
 const root = resolve('.local', test);
 const [task, ...args] = process.argv.slice(2);
-assert.ok(['test', 'media', 'resources','core', 'upgrade', 'review-04b'].includes(task));
+assert.ok(['test', 'media', 'resources', 'core', 'upgrade', 'review-04b'].includes(task));
 assert.ok(
   !process.env.DOCKER_HOST &&
     !process.env.DOCKER_CONTEXT &&

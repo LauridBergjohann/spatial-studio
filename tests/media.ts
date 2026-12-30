@@ -325,6 +325,7 @@ try {
     assert.ok(stats.originals === 0 && stats.media <= 34);
   };
   await measure('open', () => page.goto(origin + '/medien'));
+  await match(page.locator('.inspectphoto img')).toBeVisible();
   await shot(page, 'uebersicht');
   await measure('search', () => find.fill('atlas'));
   await measure('next', () => btn('Nächste Seite').click());
@@ -372,6 +373,8 @@ try {
   await page.keyboard.press('Enter');
   await match(find).toBeFocused();
   await match(page.locator('.card')).toHaveCount(24);
+  await match(page.locator('.picker .inspectphoto img')).toBeVisible();
+  await match(page.locator('.picker .version')).toHaveCount(2);
   await shot(page, 'waehler');
   await page.keyboard.press('Escape');
   await match(choose).toBeFocused();

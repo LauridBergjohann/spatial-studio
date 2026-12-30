@@ -13,12 +13,26 @@
     {#each change.incoming ?? [] as link}<small>{link.source} · {link.field}</small>{/each}
   {/each}
   {#each data.resources as asset}
-  <article><h2>{asset.name}</h2><p>{asset.profile==='document'?'Dokument und Timeline · Seiten '+asset.pages.join(', '):asset.profile} {asset.files.download?' · PDF-Download freigeben':''}</p>
-   {#each Object.keys(asset.files) as role}
-    <a href={'/private/'+asset.files[role].fileId} target="_blank" rel="noreferrer">{#if role.startsWith('page-')||role==='poster'}<img width="130" src={'/private/'+asset.files[role].fileId} alt={role}/>{:else}{role} ↗ {/if}</a>
-   {/each}
-   {#if asset.url}<p>{asset.url} · Externe Quelle</p>{/if}
-  </article>
+    <article>
+      <h2>{asset.name}</h2>
+      <p>
+        {asset.profile === 'document'
+          ? 'Dokument und Timeline · Seiten ' + asset.pages.join(', ')
+          : asset.profile}
+        {asset.files.download ? ' · PDF-Download freigeben' : ''}
+      </p>
+      {#each Object.keys(asset.files) as role}
+        <a href={'/private/' + asset.files[role].fileId} target="_blank" rel="noreferrer">
+          {#if role.startsWith('page-') || role === 'poster'}<img
+              width="130"
+              src={'/private/' + asset.files[role].fileId}
+              alt={role}
+            />{:else}{role} ↗
+          {/if}
+        </a>
+      {/each}
+      {#if asset.url}<p>{asset.url} · Externe Quelle</p>{/if}
+    </article>
   {/each}
   {#each data.posts as post}
     <details>

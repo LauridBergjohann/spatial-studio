@@ -18,7 +18,18 @@ async function handle(work: () => Promise<unknown>) {
   }
 }
 export const GET: RequestHandler = ({ url: { searchParams: p } }) =>
-  handle(() => (p.has('file')?transaction(async c=>detail(c,(await c.query('SELECT media_id FROM assets WHERE id=$1',[p.get('file')])).rows[0]?.media_id)):p.has('id') ? transaction((c) => detail(c, p.get('id')!)) : browse(p)));
+  handle(() =>
+    p.has('file')
+      ? transaction(async (c) =>
+          detail(
+            c,
+            (await c.query('SELECT media_id FROM assets WHERE id=$1', [p.get('file')])).rows[0]?.media_id
+          )
+        )
+      : p.has('id')
+        ? transaction((c) => detail(c, p.get('id')!))
+        : browse(p)
+  );
 export const POST: RequestHandler = ({ request }) =>
   handle(async () =>
     request.headers.get('content-type')?.startsWith('multipart/')

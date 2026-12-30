@@ -314,7 +314,7 @@ export function project(
       const post = postOutput(doc, l, assets, visible);
       row = { item, locale: l, files: visible, ...post };
     } else {
-      if (item.kind === 'resource'&& !item.draft.profile)
+      if (item.kind === 'resource' && !item.draft.profile)
         for (const f of files) {
           const medium = byId.get(f.medium)?.item.draft;
           requireValue(

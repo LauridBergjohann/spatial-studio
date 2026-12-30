@@ -282,7 +282,12 @@
     file = v.id;
     selected = [];
   }
-  const fmt = (mime: string) => mime.split('/').at(-1)?.toUpperCase();
+  const fmt = (mime: string) =>
+    mime === 'model/gltf-binary'
+      ? 'GLB'
+      : mime === 'image/vnd.radiance'
+        ? 'HDR'
+        : mime.split('/').at(-1)?.toUpperCase();
 </script>
 
 {#snippet thumb(id: string, mime: string, allowed: boolean)}
@@ -310,7 +315,9 @@
     type="file"
     hidden
     bind:this={input}
-    accept={pick?'image/png,image/webp,image/jpeg':'image/png,image/webp,image/jpeg,.pdf,.mp4,.webm'}
+    accept={pick
+      ? 'image/png,image/webp,image/jpeg'
+      : 'image/png,image/webp,image/jpeg,.pdf,.mp4,.webm,.glb,.hdr,.json'}
     aria-label="Datei hochladen"
     onchange={() => send(input)}
   />
@@ -318,7 +325,9 @@
     type="file"
     hidden
     bind:this={repeat}
-    accept={pick?'image/png,image/webp,image/jpeg':'image/png,image/webp,image/jpeg,.pdf,.mp4,.webm'}
+    accept={pick
+      ? 'image/png,image/webp,image/jpeg'
+      : 'image/png,image/webp,image/jpeg,.pdf,.mp4,.webm,.glb,.hdr,.json'}
     aria-label="Neue Dateiversion"
     onchange={() => send(repeat, true)}
   />
@@ -382,11 +391,19 @@
       </div>
       {#if !pick}<label>
           Medientyp<select bind:value={mime} onchange={() => queueMicrotask(changed)}>
-            <option value="">Alle Typen</option><option value="application/pdf">PDF</option><option value="video">Video</option><option value="image">Bilder</option><option
-              value="image/webp"
+            <option value="">Alle Typen</option><option value="application/pdf">PDF</option><option
+              value="video"
             >
-              WebP
-            </option><option value="image/png">PNG</option><option value="image/jpeg">JPEG</option>
+              Video
+            </option><option value="model/gltf-binary">GLB</option><option value="image/vnd.radiance">
+              HDR
+            </option><option value="application/json">Baufolge / Inspektion</option><option
+              value="image"
+            >
+              Bilder
+            </option><option value="image/webp"> WebP </option><option value="image/png">
+              PNG
+            </option><option value="image/jpeg">JPEG</option>
           </select>
         </label>{/if}
       <label>
@@ -519,12 +536,37 @@
           <h2>{meta.title[locale] || detail.name}</h2>
           <button class="icon mobile" aria-label="Zurück zu Medien" onclick={leave}><X /></button>
         </div>
-        {#if version.spec}<small>{version.spec.pages?version.spec.pages+' Seiten · ':''}{version.spec.size?Math.ceil(version.spec.size/1024)+' KiB':''}</small>{/if}
-        {#if version.recipe}<small>Seite {version.recipe.page} · {version.recipe.engine} · {version.recipe.max}px</small>{/if}
-        {#if !pick&&version.mime==='application/pdf'}<a class="button" href={'/medien/freigaben?file='+version.id}>Vorschauseiten auswählen</a>{/if}
-        {#if version.mime.startsWith('video/')&&version.allowed}
-         <video style="width:100%" controls muted preload="none" src={'/private/'+file}></video>
-        {:else}<div class="inspectphoto photo">{@render thumb(version.id, version.mime, version.allowed)}</div>{/if}
+        {#if version.spec}<small>
+            {version.spec.pages ? version.spec.pages + ' Seiten · ' : ''}{version.spec.size
+              ? Math.ceil(version.spec.size / 1024) + ' KiB'
+              : ''}
+          </small>{/if}
+        {#if version.spec?.group}<p>Gruppe {version.spec.group} · {version.spec.role}</p>{/if}
+        {#if version.spec?.triangles}<small>
+            {version.spec.meshes} Meshes · {version.spec.vertices} Punkte · {version.spec.triangles} Dreiecke
+          </small>{/if}
+        {#if version.allowed && version.released}<a
+            class="link"
+            href={'/media/' + file}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Öffentliche Datei ↗
+          </a>{/if}
+        {#if version.recipe}<small>
+            Seite {version.recipe.page} · {version.recipe.engine} · {version.recipe.max}px
+          </small>{/if}
+        {#if !pick && version.mime === 'application/pdf'}<a
+            class="button"
+            href={'/medien/freigaben?file=' + version.id}
+          >
+            Vorschauseiten auswählen
+          </a>{/if}
+        {#if version.mime.startsWith('video/') && version.allowed}
+          <video style="width:100%" controls muted preload="none" src={'/private/' + file}></video>
+        {:else}<div class="inspectphoto photo">
+            {@render thumb(version.id, version.mime, version.allowed)}
+          </div>{/if}
         <div class="between">
           <small>
             V{version.n} · {fmt(version.mime)}
@@ -650,6 +692,7 @@
               <small>
                 {u.stage}
                 {u.generation ? '· #' + u.generation : ''} · {u.locale.toUpperCase()} · {role(u)} · V{u.n}
+                {u.page ? ' · PDF V' + u.source_version + ' / S. ' + u.page : ''}
                 {!u.allowed ? '· Gesperrt' : ''}
               </small>
               <strong>{u.label}</strong><small>{u.section ?? 'Dokument'} · {u.pointer}</small>
@@ -728,7 +771,7 @@
           sind danach nicht mehr aktivierbar. Fremde Kopien können bleiben.
         </p>
         <div class="compare">
-          {#each uses.filter((u) => u.file === file || !detail?.files.some((v) => v.id === u.file)) as u}<p>
+          {#each uses.filter((u) => u.file === file || u.source_file === file) as u}<p>
               {u.stage}
               {u.generation ? '#' + u.generation : ''} · {u.label} · {u.locale.toUpperCase()} · {role(u)}
             </p>{:else}Keine Verwendungen{/each}
