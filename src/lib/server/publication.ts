@@ -1,3 +1,4 @@
+import { previewOwner, bindProof } from './proof.ts';
 import { verifyResource } from './profiles.ts';
 import { isDeepStrictEqual } from 'node:util';
 import { ContentError, mediaPattern, type Draft, type Fields } from '../content.ts';
@@ -284,6 +285,15 @@ export async function prepare(c: Client, selection: Selection[], options: Option
     options.initial ? undefined : referenceIndex(items, await prior(c)).ambiguous,
     pinned
   );
+  for (const out of outputs)
+    if (out.item.draft.template === 'standard') {
+      const old = pinned.get('last:' + out.item.id + ':' + out.locale)?.payload;
+      const { updatedAt, ...previous } = old ?? {};
+      if (!old?.template && out.item.kind === 'catalog') continue;
+      out.payload.updatedAt = isDeepStrictEqual(previous, JSON.parse(JSON.stringify(out.payload)))
+        ? updatedAt
+        : new Date().toISOString();
+    }
   const records = (
     await c.query(`SELECT DISTINCT ON (m.revision_id,o.locale) m.revision_id,o.locale,o.payload,a.generation,m.document_id
   FROM activations a JOIN release_members m USING(release_id) JOIN release_outputs o USING(release_id,document_id)
@@ -437,6 +447,8 @@ export async function prepare(c: Client, selection: Selection[], options: Option
     'UPDATE releases SET digest=release_manifest(id),sealed_at=clock_timestamp() WHERE id=$1',
     [id]
   );
+  const owner = previewOwner.getStore();
+  if (owner) await bindProof(c, id, owner);
   return id;
 }
 export async function preview(c: Client, id: string) {

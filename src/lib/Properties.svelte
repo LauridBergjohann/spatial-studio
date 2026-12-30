@@ -1,5 +1,9 @@
 <script lang="ts">
   import { type Section, type Draft, type Locale, type Asset, type Fields } from './content.ts';
+  import Actions from './ActionLinks.svelte';
+  import Incoming from './Incoming.svelte';
+  import { request } from './structure.ts';
+  let entries = $state<Fields[]>([]);
   import Slug from './Slug.svelte';
   import Field from './Field.svelte';
   import Picture from './Picture.svelte';
@@ -53,6 +57,17 @@
     </details>{/if}
 {/snippet}
 {#if !s}
+  {#if draft.teaserFrom}<small>
+      Das Video am Anfang stammt aus dem Projekt „{draft.teaserFrom}“. Die Website lädt es aus der
+      Projektvorlage. Ein Austausch über die Mediathek ist hier noch nicht möglich.
+    </small>{/if}
+  {#if identity}<button
+      class="link"
+      onclick={async () => (entries = (await request('?id=' + identity)).incoming)}
+    >
+      Verwendungen anzeigen
+    </button>
+    {#if entries.length}<Incoming {entries} />{/if}{/if}
   <Slug {draft} {lang} {share} {taken} {site} {identity} />
   <Field obj={draft} field="description" label="Beschreibung" {lang} rows={4} />
 
@@ -131,7 +146,7 @@
     <Field obj={s} field="headline" label="Überschrift" {lang} optional />
   {/if}
   {#if s.type === 'richText'}
-    <Blocks obj={s} {lang} />
+    <Blocks own={identity || draft.id} obj={s} {lang} />
   {:else if s.type === 'image' && s.image}
     {@render picture(s.image, 'Bild')}
     <Field obj={s.image} field="alt" label="Alt-Text" {lang} rows={2} />
@@ -144,7 +159,7 @@
         <option value="left">Links</option><option value="right">Rechts</option>
       </select>
     </label>
-    <Blocks obj={s.content} {lang} />
+    <Blocks own={identity || draft.id} obj={s.content} {lang} />
   {:else if s.type === 'comparison' && s.comparison?.a?.image && s.comparison?.b?.image}
     {const c = $derived(s.comparison)}
     {#each ['a', 'b'] as side}
@@ -173,6 +188,8 @@
     <Field obj={c} field="description" label="Beschreibung" {lang} rows={5} />
   {:else}<small>Weitere Inhalte im JSON-Editor bearbeiten.</small>{/if}
 {/if}
+
+{#if s && !layout}<Actions section={s} own={identity || draft.id} {lang} />{/if}
 
 <style>
   .pair {

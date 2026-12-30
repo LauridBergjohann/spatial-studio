@@ -1,9 +1,11 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { transaction } from '#lib/server/db.js';
+import { grant, ownerId } from '#lib/server/proof.js';
 import { activate, preview } from '#lib/server/publication.js';
 import type { Actions, PageServerLoad } from './$types';
-export const load: PageServerLoad = ({ params }) =>
+export const load: PageServerLoad = ({ params, locals }) =>
   transaction(async (c) => {
+    await grant(c, params.id, ownerId(locals)).catch(() => error(404));
     const r = await preview(c, params.id).catch(() => error(404, 'Vorschau nicht verfügbar'));
     return {
       id: params.id,
@@ -16,9 +18,10 @@ export const load: PageServerLoad = ({ params }) =>
     };
   });
 export const actions: Actions = {
-  default: async ({ params }) => {
+  default: async ({ params, locals }) => {
     try {
       await transaction(async (c) => {
+        await grant(c, params.id, ownerId(locals));
         await preview(c, params.id);
         await activate(c, params.id);
       });

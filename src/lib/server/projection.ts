@@ -248,6 +248,12 @@ export function inspect(
       }
       result[name] = walk(value, pointer, name === 'action' && p.includes('/events/') ? obj : undefined);
     }
+    if (linked && result.labelMode === 'auto') {
+      const text = linked.draft.title?.[l];
+      if (!text) issue(p + '/href', 'label', 'Zieltitel fehlt');
+      else if (obj.type === 'link' || 'text' in obj) result.text = text;
+      else result.label = text;
+    }
     if (linked && item.draft.area) {
       result.technicalId = linked.source_key;
       result.label =

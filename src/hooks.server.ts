@@ -1,6 +1,7 @@
 import type { Handle } from '@sveltejs/kit/hooks';
 import { json } from '@sveltejs/kit';
 import { session } from '#lib/server/session.js';
+import { previewOwner } from '#lib/server/proof.js';
 import { deliveryAccess } from '#lib/server/access.js';
 
 export const handle: Handle = async ({ event, resolve }) => {
@@ -23,8 +24,10 @@ export const handle: Handle = async ({ event, resolve }) => {
   } else if (route !== '/login') {
     if (!route || route.startsWith('/api/auth')) return new Response(null, { status: 404, headers });
     const owner = await session.api.getSession({ headers: request.headers });
+    if (owner) Object.assign(event.locals, { ownerSession: owner.session.id });
     if (!owner)
       return request.method !== 'GET' ||
+        route.startsWith('/proof/') ||
         route === '/structure' ||
         route === '/resources' ||
         route === '/library' ||
@@ -34,9 +37,10 @@ export const handle: Handle = async ({ event, resolve }) => {
         ? new Response(null, { status: 401, headers })
         : new Response(null, { status: 303, headers: { ...headers, location: '/login' } });
   }
-  const response = await resolve(event);
+  const owner = (event.locals as { ownerSession?: string }).ownerSession;
+  const response = await (owner ? previewOwner.run(owner, () => resolve(event)) : resolve(event));
   response.headers.set('Cache-Control', 'private, no-store');
   response.headers.set('Referrer-Policy', 'same-origin');
-  response.headers.set('X-Frame-Options', 'DENY');
+  response.headers.set('X-Frame-Options', route?.startsWith('/proof/') ? 'SAMEORIGIN' : 'DENY');
   return response;
 };

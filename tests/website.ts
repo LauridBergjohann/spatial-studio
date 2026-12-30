@@ -13,7 +13,7 @@ import { database, db } from '../src/lib/server/db.ts';
 
 const site = process.env.WEBSITE_ORIGIN!;
 assert.match(site, /^http:\/\/127\.0\.0\.1:\d+$/);
-const root = resolve('../bergjohann-com-studio-test');
+const root = resolve(process.env.TEST_SITE_BUILD ?? '../bergjohann-com-studio-test');
 const bundle = join(root, '.svelte-kit/output/server/index.js');
 const token = process.env.DELIVERY_KEY!;
 async function website(mode: 'repository' | 'studio') {
@@ -25,6 +25,8 @@ async function website(mode: 'repository' | 'studio') {
   if (mode === 'studio')
     Object.assign(env, {
       BLOG_SOURCE: 'studio',
+      // Exercise the historical blog-only site contract and its cache and outage rules.
+      SPATIAL_STUDIO_CONTRACT: 'blog-v1',
       SPATIAL_STUDIO_URL: process.env.ORIGIN,
       SPATIAL_STUDIO_READ_TOKEN: token
     });

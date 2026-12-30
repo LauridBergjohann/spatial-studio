@@ -3,6 +3,7 @@ import type { RequestHandler } from './$types';
 import { ZodError } from 'zod';
 import { ContentError } from '#lib/content.js';
 import { transaction } from '#lib/server/db.js';
+import { grant, ownerId } from '#lib/server/proof.js';
 import { outline, edit } from '#lib/server/structure.js';
 async function handle(work: () => Promise<unknown>) {
   try {
@@ -20,8 +21,21 @@ async function handle(work: () => Promise<unknown>) {
 
 export const GET: RequestHandler = ({ url }) =>
   handle(() => transaction((c) => outline(c, url.searchParams)));
-export const POST: RequestHandler = ({ request }) =>
+export const POST: RequestHandler = ({ request, locals }) =>
   handle(async () => {
     const q = await request.json();
-    return transaction((c) => edit(c, q));
+    return transaction(async (c) => {
+      const owner = ownerId(locals);
+      if (q.action === 'revoke') {
+        await c.query('DELETE FROM studio_preview WHERE release_id=$1 AND owner_session=$2', [
+          q.release,
+          owner
+        ]);
+        return {};
+      }
+      if (q.action === 'activate') await grant(c, q.release, owner);
+      const result = await edit(c, q);
+
+      return result;
+    });
   });

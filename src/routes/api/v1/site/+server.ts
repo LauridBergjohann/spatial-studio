@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
+import { redeem } from '#lib/server/proof.js';
 import { published } from '#lib/server/frame.js';
-export async function GET({ url }: { url: URL }) {
+export async function GET({ url, request }: { url: URL; request: Request }) {
   const p = url.searchParams,
     l = p.get('locale'),
     path = p.get('path');
@@ -11,7 +12,12 @@ export async function GET({ url }: { url: URL }) {
     (path !== null && path !== '' && !/^[a-z0-9]+([/-][a-z0-9]+)*$/.test(path))
   )
     return json({ error: 'invalid_route' }, { status: 400 });
-  const data = await published(l, path);
+  const ticket = request.headers.get('x-studio-proof');
+  if (ticket !== null) {
+    const data = await redeem(ticket, l, path);
+    return data ? json(data) : json({ error: 'missing' }, { status: 404 });
+  }
+  const data = await published(l, path, path === null && p.get('view') === 'discovery');
   if (path !== null && data.version === 1 && 'content' in data && !data.content)
     return json({ error: 'missing' }, { status: 404 });
   return json(data);

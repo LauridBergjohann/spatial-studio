@@ -3,17 +3,18 @@
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Plus from '@lucide/svelte/icons/plus';
+  import Inline from './Inline.svelte';
   import Field from './Field.svelte';
   import { trans, type Fields, type Locale } from './content.ts';
   import { move } from './editor.ts';
-  let { obj, lang }: { obj: Fields; lang: Locale } = $props();
+  let { obj, lang, own }: { obj: Fields; lang: Locale; own: string } = $props();
 </script>
 
 {#if Array.isArray(obj.blocks)}
   {#each obj.blocks as block, i}
     <div class="block">
-      {#if block.type === 'paragraph' && !Array.isArray(block.text)}
-        <Field obj={block} field="text" label={'Absatz ' + (i + 1)} {lang} rows={5} />
+      {#if block.type === 'paragraph'}
+        <Inline {block} {own} label={'Absatz ' + (i + 1)} {lang} />
         <div class="between">
           <label class="inline">
             <input

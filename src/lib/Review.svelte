@@ -15,6 +15,17 @@
     close: (reload: boolean) => void;
     preview: boolean;
   } = $props();
+  let target = $state(''),
+    show = $state(false),
+    mobile = $state(false),
+    locale = $state<Locale>('de');
+  function revoke() {
+    if (data?.release) void request('', { action: 'revoke', release: data.release }).catch(() => {});
+  }
+  function cancel() {
+    revoke();
+    close(false);
+  }
   let dialog: HTMLDialogElement,
     selected = $state<Record<string, string>>({}),
     data = $state<Fields>(),
@@ -48,8 +59,14 @@
             }
           : {})
       });
-      if (action === 'prepare') data = result;
-      else close(true);
+      if (action === 'prepare') {
+        data = result;
+        target =
+          result.changes.find((x: Fields) => x.id === current.id && x.path !== undefined)?.id ??
+          result.changes.find((x: Fields) => x.path === '')?.id ??
+          '';
+        show = preview;
+      } else close(true);
     } catch (e) {
       warning = (e as Error).message;
     } finally {
@@ -57,6 +74,7 @@
     }
   }
   onMount(() => {
+    locale = lang;
     selected[current.id] = 'include';
     dialog.showModal();
     if (preview) run('prepare');
@@ -68,14 +86,25 @@
   bind:this={dialog}
   oncancel={(e) => {
     e.preventDefault();
-    if (!busy) close(false);
+    if (!busy) cancel();
   }}
 >
   <div class="between">
     <h2>{data ? 'Freigabevergleich' : 'Gemeinsam freigeben'} · Stand {list.generation}</h2>
-    <button disabled={busy} onclick={() => close(false)}>Schließen</button>
+    <button disabled={busy} onclick={cancel}>Schließen</button>
   </div>
-  {#if warning}<div role="alert">{warning}</div>{/if}
+  {#if warning}<div role="alert">{warning}</div>
+    {#each rows.filter((x) => warning.includes(x.source_key) || warning.includes(x.id)) as x}<a
+        class="link"
+        target="_blank"
+        rel="noopener"
+        href={x.kind === 'post'
+          ? '/editor/' + x.source_key
+          : (x.area ? '/navigation' : '/seiten') + '?id=' + x.id}
+      >
+        Zur Fundstelle · {name(x.id)} ↗
+      </a>{/each}
+  {/if}
   {#if !data}
     <div class="between">
       <input
@@ -129,6 +158,7 @@
     <div class="between">
       <button
         onclick={() => {
+          revoke();
           data = undefined;
           warning = '';
         }}
@@ -139,11 +169,37 @@
         Jetzt aktivieren
       </button>
     </div>
+    {#if target}
+      <div class="row">
+        <button onclick={() => (show = !show)}>{show ? 'Vergleich zeigen' : 'Website-Vorschau'}</button>
+        {#if show}<select aria-label="Vorschauseite" bind:value={target}>
+            {#each data.changes.filter((x: Fields) => x.lang === locale && x.path !== undefined) as x}<option
+                value={x.id}
+              >
+                {name(x.id)}
+              </option>{/each}
+          </select>
+          <select aria-label="Vorschausprache" bind:value={locale}>
+            <option value="de">DE</option><option value="en">EN</option>
+          </select>
+          <button onclick={() => (mobile = !mobile)}>{mobile ? 'Desktop' : 'Mobil'}</button>{/if}
+      </div>
+      {#if show}<iframe
+          title="Private Website-Vorschau"
+          sandbox="allow-same-origin"
+          style:width={mobile ? '390px' : '100%'}
+          src={'/proof/' + data.release + '?document=' + target + '&lang=' + locale}
+        ></iframe>{/if}
+    {/if}
     <h2>Ausgewählt</h2>
     {#each data.selection as s}<span>
         {name(s.id)} · v{s.version}
         {s.remove ? 'zurücknehmen' : ''}
       </span>{/each}
+    {#each data.withdrawals as edge}<small>
+        {name(edge.target_id)} · bisher {edge.role} aus {name(edge.source_id)} · {edge.locale}
+        {edge.pointer}
+      </small>{/each}
     {#if data.paths.length}
       <h2>Adressen im Teilbaum</h2>
       {#each data.paths as path}
@@ -182,6 +238,16 @@
 </dialog>
 
 <style>
+  iframe {
+    height: 60vh;
+    max-width: 100%;
+    margin: auto;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  dialog:has(iframe) {
+    width: min(96vw, 1500px);
+  }
   .path {
     display: grid;
     gap: 4px;

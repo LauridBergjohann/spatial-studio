@@ -1,7 +1,8 @@
 <script lang="ts">
   import { type Fields, type Locale, trans } from './content.ts';
   import { move } from './editor.ts';
-  import Field from './Field.svelte';
+  import LinkDialog from './LinkDialog.svelte';
+  let editing = $state<Fields>();
   let { doc, rows, lang, icons }: { doc: Fields; rows: Fields[]; lang: Locale; icons: string[] } =
     $props();
   let main = $derived(doc.area === 'main');
@@ -25,24 +26,12 @@
   <details id={'entry-' + e.id} open={!e.href}>
     <summary>{label(e)} {e.hidden ? ' · ausgeblendet' : ''}</summary>
     <div class="controls">
+      <button onclick={() => (editing = e)}>Ziel und Beschriftung · {label(e)}</button>
+      <small>
+        {typeof e.href === 'string' ? e.href : rows.find((x) => x.id === e.href?.targetId)?.path?.[lang]}
+      </small>
       <label>
-        Ziel<select
-          value={e.href?.targetId ?? ''}
-          onchange={(event) => {
-            const targetId = event.currentTarget.value;
-            e.href = targetId ? { type: 'internal', targetId } : '';
-          }}
-        >
-          <option value="">Externe Adresse</option>
-          {#each rows.filter((x) => !x.area && !x.archived_at) as x}<option value={x.id}>
-              {x.title?.[lang]} · /{x.path?.[lang] ?? '–'}
-            </option>{/each}
-        </select>
-      </label>
-      {#if typeof e.href === 'string'}<label>Adresse<input bind:value={e.href} /></label>{/if}
-      <Field obj={e} field="label" {lang} label="Eigene Beschriftung" />
-      <label>
-        Symbol<select value={e.icon??''} onchange={event=>e.icon=event.currentTarget.value}>
+        Symbol<select value={e.icon ?? ''} onchange={(event) => (e.icon = event.currentTarget.value)}>
           <option value="">Ohne</option>{#each main ? icons : ['github', 'linkedin'] as icon}<option>
               {icon}
             </option>{/each}
@@ -61,9 +50,19 @@
           </select>
         </label>{/if}
       <div class="row">
-        <label class="inline"><input type="checkbox" checked={!!e.hidden} onchange={event=>e.hidden=event.currentTarget.checked} />Ausblenden</label>
+        <label class="inline">
+          <input
+            type="checkbox"
+            checked={!!e.hidden}
+            onchange={(event) => (e.hidden = event.currentTarget.checked)}
+          />Ausblenden
+        </label>
         {#if !main}<label class="inline">
-            <input type="checkbox" checked={!!e.social} onchange={event=>e.social=event.currentTarget.checked} />Social Link
+            <input
+              type="checkbox"
+              checked={!!e.social}
+              onchange={(event) => (e.social = event.currentTarget.checked)}
+            />Social Link
           </label>{/if}
         <button disabled={!i} onclick={() => move(group, i, i - 1)}>↑ Nach oben</button>
         <button disabled={i === group.length - 1} onclick={() => move(group, i, i + 1)}>
@@ -86,6 +85,17 @@
   {/each}
   <button onclick={() => add(doc.items)}>+ Menüeintrag</button>
 </article>
+
+{#if editing}<LinkDialog
+    menu
+    {lang}
+    value={{ href: editing.href, text: editing.label[lang] }}
+    apply={(v) => {
+      editing!.href = v.href;
+      editing!.label[lang] = v.text;
+    }}
+    close={() => (editing = undefined)}
+  />{/if}
 
 <style>
   .child {

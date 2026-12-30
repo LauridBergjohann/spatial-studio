@@ -7,6 +7,7 @@
   import { slugFor, href } from './routes.ts';
   import Field from './Field.svelte';
   import Picture from './Picture.svelte';
+  import Actions from './ActionLinks.svelte';
   import Blocks from './Blocks.svelte';
   import Nav from './Nav.svelte';
   import PanelMenu from './PanelMenu.svelte';
@@ -120,8 +121,28 @@
   onMount(() => {
     lang = page.url.searchParams.get('lang') === 'en' ? 'en' : 'de';
     run(async () => {
-      await load(page.url.searchParams.get('id') ?? '');
-      if (page.url.searchParams.has('id')) tab = 'Inhalt';
+      const p = new URLSearchParams(location.search);
+      await load(p.get('id') ?? '');
+      if (p.has('id')) tab = 'Inhalt';
+      await tick();
+      const field = p.get('field')?.split('/') ?? [];
+      if (field[1] === 'items') {
+        const root = d.items[Number(field[2])];
+        const entry = field[3] === 'children' ? root?.children?.[Number(field[4])] : root;
+        const node = document.getElementById('entry-' + entry?.id);
+        if (node instanceof HTMLDetailsElement) {
+          node.open = true;
+          node.scrollIntoView({ block: 'center' });
+        }
+      } else if (p.get('section')) {
+        const node = document.getElementById('section-' + p.get('section'));
+        node?.scrollIntoView({ block: 'center' });
+        if (field[3] === 'blocks')
+          node
+            ?.querySelectorAll<HTMLElement>('.block')
+            [Number(field[4])]?.querySelector<HTMLElement>('textarea,button')
+            ?.focus();
+      }
     });
   });
   function choose(next: string) {
@@ -327,7 +348,11 @@
               <Field obj={s} field="title" label="Abschnittstitel" {lang} />
               <Field obj={s} field="headline" label="Überschrift" {lang} optional />
               {#if s.eyebrow}<Field obj={s} field="eyebrow" label="Dachzeile" {lang} />{/if}
-              {#if s.type === 'richText'}<Blocks obj={s} {lang} />
+              {#if s.type === 'richText'}<Blocks own={id} obj={s} {lang} /><Actions
+                  section={s}
+                  own={id}
+                  {lang}
+                />
               {:else}
                 <Picture image={s.image} assets={detail.assets} {lang} label="Bild" bind:uploading />
                 <Field obj={s.image} field="alt" label="Alt-Text" {lang} />

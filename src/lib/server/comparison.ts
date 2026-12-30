@@ -47,5 +47,11 @@ export async function comparison(c: Client, active: string, release: string) {
       [release, active, selection.map((x) => x.id)]
     )
   ).rows;
-  return { selection, changes, differences, paths };
+  const withdrawals = (
+    await c.query(
+      `SELECT target_id,source_id,locale,pointer,role FROM release_members m JOIN content_refs f ON f.revision_id=m.revision_id WHERE m.release_id=$1 AND f.target_id=ANY($2)`,
+      [active, selection.filter((x) => x.remove).map((x) => x.id)]
+    )
+  ).rows;
+  return { selection, changes, differences, paths, withdrawals };
 }

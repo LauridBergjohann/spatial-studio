@@ -96,6 +96,8 @@ export function parseLink(raw: unknown, lookup: Lookup, lang: Locale, own: strin
   if (/^(mailto|tel):.+/i.test(raw)) return raw;
   if (!/^(https?:\/\/|\/|#)/i.test(raw)) throw Error('Ungültiger Link');
   const url = new URL(raw, 'https://bergjohann.com');
+  if (url.username || url.password)
+    throw new ContentError('Anmeldedaten in Adressen sind nicht erlaubt.');
   if (
     !['bergjohann.com', 'www.bergjohann.com'].includes(url.hostname) &&
     url.origin !== process.env.WEBSITE_ORIGIN
@@ -115,7 +117,7 @@ export function parseLink(raw: unknown, lookup: Lookup, lang: Locale, own: strin
     : ns
       ? lookup.claims.get(ns + ':' + (p ?? ''))
       : lookup.claims.get('neutral:' + path);
-  if (!targetId) throw Error('Unbekanntes internes Ziel ' + url.pathname);
+  if (!targetId) throw new ContentError('Unbekanntes internes Ziel ' + url.pathname);
   return internal.parse({
     type: 'internal',
     targetId,

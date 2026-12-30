@@ -1,7 +1,7 @@
 import { isDeepStrictEqual as same } from 'node:util';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
-import { trans, locales, mediaPattern, type Fields } from '../content.ts';
+import { ContentError, trans, locales, mediaPattern, type Fields } from '../content.ts';
 import { slugFor, parseLink } from '../routes.ts';
 import {
   digest,
@@ -58,8 +58,17 @@ export async function outline(c: Client, p: URLSearchParams) {
   const { rows, index, active } = await inventory(c);
   if (p.has('url')) {
     const own = rows.find((x) => x.id === p.get('own') || x.source_key === p.get('own'));
-    const href = parseLink(p.get('url'), index, p.get('lang') === 'en' ? 'en' : 'de', own?.id ?? '');
-    return { href };
+    const raw = p.get('url')!;
+    try {
+      const href = parseLink(p.get('url'), index, p.get('lang') === 'en' ? 'en' : 'de', own?.id ?? '');
+      return { href };
+    } catch (e) {
+      if (e instanceof ContentError && e.message.startsWith('Mehrdeutige Adresse')) {
+        const key = new URL(raw, 'https://bergjohann.com').pathname.slice(1).replace('/', ':');
+        return { candidates: index.ambiguous?.get(key)?.map((s) => s.slice(-37, -1)) ?? [] };
+      }
+      throw new ContentError(e instanceof ContentError ? e.message : 'Adresse und Protokoll prüfen');
+    }
   }
   if (!p.has('id'))
     return {
@@ -149,7 +158,7 @@ function ancestors(items: Item[], x: Item) {
 }
 function duplicate(value: Fields, from: string, to: string) {
   for (const [k, v] of Object.entries(value)) {
-    if (k === 'href' && v?.targetId === from) v.targetId = to;
+    if (k === 'targetId' && v === from && value.type === 'internal') value.targetId = to;
     else if (v && typeof v === 'object') duplicate(v, from, to);
   }
 }
@@ -163,6 +172,19 @@ export async function edit(c: Client, q: Fields) {
     requireValue(active.generation === q.generation, 'Versionskonflikt · Veröffentlichung geändert');
   if (q.action === 'prepare') {
     const selection = z.array(pick).nonempty().parse(q.selection);
+    const missing = await c.query(
+      `SELECT DISTINCT i.source_key, f.locale,f.pointer,f.role
+ FROM release_members m JOIN content_refs f ON f.revision_id=m.revision_id JOIN content_items i ON i.id=m.document_id
+ WHERE m.release_id=$1 AND f.target_id=ANY($2) AND NOT(f.source_id=ANY($3))`,
+      [active.release_id, selection.filter((s) => s.remove).map((s) => s.id), selection.map((x) => x.id)]
+    );
+    requireValue(
+      !missing.rowCount,
+      'Rücknahme blockiert · Aktive Verwendungen gemeinsam ändern oder zurücknehmen · ' +
+        missing.rows
+          .map((x) => x.source_key + ' ' + x.locale + ' ' + x.role + ' ' + x.pointer)
+          .join(' · ')
+    );
     requireValue(
       (
         await c.query(
