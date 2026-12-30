@@ -5,7 +5,8 @@
  import type {Fields} from '#lib/content.js'
  let profile=$state('document'),name=$state(''),source=$state(''),pages=$state('1'),download=$state(false),images=$state<{page:number;file:string}[]>([]),error=$state(''),busy=$state(false)
  let list=$state<Fields[]>([]),item=$state<Fields>(),files=$state<Record<string,string>>({}),key=$state(0)
- const profiles:Record<string,string>={document:'Publikation'}
+ let url=$state('')
+ const profiles:Record<string,string>={document:'Publikation',video:'Lokales Video',external:'Externes Projektvideo'}
  onMount(async()=>{
  try{
  source=new URLSearchParams(location.search).get('file')??''
@@ -17,7 +18,7 @@
  })
  function open(next?:Fields){
   const d=next?.draft
-  item=next;profile=d?.profile??'document';name=d?.name??'';source=d?.sourceId??'';pages=d?.pages?.join(', ')??'1';download=!!d?.files?.download
+  url=d?.url??'';item=next;profile=d?.profile??'document';name=d?.name??'';source=d?.sourceId??'';pages=d?.pages?.join(', ')??'1';download=!!d?.files?.download
   images=[];error='';files={}
   for(const [role,pair] of Object.entries(d?.files??{}))files[role]=(pair as Fields).fileId
   key++
@@ -25,7 +26,7 @@
  async function submit(action:string){
   busy=true;error=''
   try{
-   const body={action,id:item?.id,version:item?.version,profile,name:name.trim()||profiles[profile],source:source||undefined,pages:profile==='document'?pages.split(',').map(Number):undefined,download,files:profile==='document'?{}:files}
+   const body={action,url,id:item?.id,version:item?.version,profile,name:name.trim()||profiles[profile],source:source||undefined,pages:profile==='document'?pages.split(',').map(Number):undefined,download,files:profile==='document'?{}:files}
    const r=await fetch('/resources',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
    const result=await r.json()
    if(!r.ok)throw Error(result.message)
@@ -58,6 +59,11 @@
      <p>Die Timeline übernimmt die Vorschau der Publikation. Ohne Download bleibt das PDF privat, sofern es noch nie freigegeben wurde.</p>
      <button disabled={busy||!source} onclick={()=>submit('generate')}>Seitenvorschau erzeugen</button>
      <div class="previews">{#each images as image}<a href={'/private/'+image.file} target="_blank" rel="noreferrer"><img src={'/thumb/'+image.file} alt={'Seite '+image.page}/>Seite {image.page}</a>{/each}</div>
+     {:else if profile==='video'||profile==='external'}
+      {#if profile==='video'}<Choice label="Videodatei" mime="video" bind:file={files.video}/>
+      {:else}<label>Externe Video-URL<input type="url" bind:value={url} placeholder="https://…"/></label>
+      <p>Nur der Link wird versioniert. Die externe Datei kann geändert oder entfernt werden.</p>{/if}
+      <Choice label="Poster" mime="image" bind:file={files.poster}/>
      {/if}
     {/key}
     {#if error}<p role="alert">{error}</p>{/if}

@@ -144,7 +144,7 @@ export async function browse(p: URLSearchParams): Promise<Listing> {
  WHERE m.kind='media'
  AND ($1='' OR strpos(lower((m.draft-'hash')::text),lower($1))>0 OR EXISTS(SELECT FROM files b WHERE b.media_id=m.id AND strpos(lower(b.name),lower($1))>0))
  AND ($2='' OR (m.draft#>'{meta,collections}') ? $2)
- AND ($3='' OR a.mime=$3 OR ($3='image' AND a.mime IN ('image/webp','image/png','image/jpeg')))
+ AND ($3='' OR a.mime=$3 OR ($3='video' AND a.mime IN ('video/mp4','video/webm')) OR ($3='image' AND a.mime IN ('image/webp','image/png','image/jpeg')))
  AND CASE $4 WHEN 'live' THEN l.nums IS NOT NULL WHEN 'draft' THEN d.uses>0 WHEN 'unused' THEN d.uses IS NULL AND l.nums IS NULL WHEN 'private' THEN a.released_at IS NULL ELSE true END
  AND CASE $5 WHEN 'archive' THEN a.archived WHEN 'blocked' THEN EXISTS(SELECT FROM files x WHERE x.media_id=m.id AND NOT allowed)
  WHEN 'missing' THEN coalesce(m.draft#>>'{meta,alt,de}','')='' OR coalesce(m.draft#>>'{meta,alt,en}','')='' OR coalesce(m.draft#>>'{meta,rights}','')=''

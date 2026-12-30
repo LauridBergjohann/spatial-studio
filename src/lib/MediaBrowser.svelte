@@ -310,7 +310,7 @@
     type="file"
     hidden
     bind:this={input}
-    accept={pick?'image/png,image/webp,image/jpeg':'image/png,image/webp,image/jpeg,.pdf'}
+    accept={pick?'image/png,image/webp,image/jpeg':'image/png,image/webp,image/jpeg,.pdf,.mp4,.webm'}
     aria-label="Datei hochladen"
     onchange={() => send(input)}
   />
@@ -318,7 +318,7 @@
     type="file"
     hidden
     bind:this={repeat}
-    accept={pick?'image/png,image/webp,image/jpeg':'image/png,image/webp,image/jpeg,.pdf'}
+    accept={pick?'image/png,image/webp,image/jpeg':'image/png,image/webp,image/jpeg,.pdf,.mp4,.webm'}
     aria-label="Neue Dateiversion"
     onchange={() => send(repeat, true)}
   />
@@ -382,7 +382,7 @@
       </div>
       {#if !pick}<label>
           Medientyp<select bind:value={mime} onchange={() => queueMicrotask(changed)}>
-            <option value="">Alle Typen</option><option value="application/pdf">PDF</option><option value="image">Bilder</option><option
+            <option value="">Alle Typen</option><option value="application/pdf">PDF</option><option value="video">Video</option><option value="image">Bilder</option><option
               value="image/webp"
             >
               WebP
@@ -522,7 +522,9 @@
         {#if version.spec}<small>{version.spec.pages?version.spec.pages+' Seiten · ':''}{version.spec.size?Math.ceil(version.spec.size/1024)+' KiB':''}</small>{/if}
         {#if version.recipe}<small>Seite {version.recipe.page} · {version.recipe.engine} · {version.recipe.max}px</small>{/if}
         {#if !pick&&version.mime==='application/pdf'}<a class="button" href={'/medien/freigaben?file='+version.id}>Vorschauseiten auswählen</a>{/if}
-        <div class="inspectphoto photo">{@render thumb(version.id, version.mime, version.allowed)}</div>
+        {#if version.mime.startsWith('video/')&&version.allowed}
+         <video style="width:100%" controls muted preload="none" src={'/private/'+file}></video>
+        {:else}<div class="inspectphoto photo">{@render thumb(version.id, version.mime, version.allowed)}</div>{/if}
         <div class="between">
           <small>
             V{version.n} · {fmt(version.mime)}

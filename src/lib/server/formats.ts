@@ -9,6 +9,7 @@ import sharp from 'sharp'
 import {prepareImage,type Prepared} from './media.ts'
 import {requireValue} from './records.ts'
 import {ContentError,type Fields} from '../content.ts'
+import {video} from './video.ts'
 import {isPhoto} from '../library.ts'
 const execute=promisify(execFile)
 const limits={maxBuffer:512*1024,timeout:20000,windowsHide:true}
@@ -48,7 +49,9 @@ export async function prepareFile(f:File):Promise<{image:Prepared;spec:Fields}>{
   const {stdout}=await pdf(data,path=>execute('pdfinfo',[path],limits))
   spec.pages=Number(/^Pages:\s+(\d+)/m.exec(stdout)?.[1])
   requireValue(spec.pages>0&&spec.pages<=5000&&/^Encrypted:\s+no/m.test(stdout),'PDF verschlüsselt oder Seitenzahl ungültig')
+ }else if(ext==='mp4'||ext==='webm'){
+   const v=video(data,ext);mime=v.mime;Object.assign(spec,v)
  }else throw new ContentError('Dateiformat nicht unterstützt.')
- const asset={id:randomUUID(),name:basename(f.name).slice(0,120),width:0,height:0,mime}
+ const asset={id:randomUUID(),name:basename(f.name).slice(0,120),width:spec.width??0,height:spec.height??0,mime}
  return {image:{data,asset,digest:createHash('sha256').update(data).digest('hex')},spec}
 }

@@ -41,7 +41,7 @@ export async function examples(){
  WHERE i.origin='media-example' ORDER BY i.id DESC LIMIT 100`)).rows
 }
 export async function example(input:unknown){
- const op=z.object({id:uuid.optional(),version:z.int().optional(),action:z.enum(['generate','prepare']),profile:z.string(),name:z.string().trim().min(1).max(120),source:z.uuid().optional(),pages:order.optional(),download:z.boolean().default(false),files:z.record(z.string(),z.uuid()).default({})}).parse(input)
+ const op=z.object({id:uuid.optional(),version:z.int().optional(),url:z.string().max(2048).optional(),action:z.enum(['generate','prepare']),profile:z.string(),name:z.string().trim().min(1).max(120),source:z.uuid().optional(),pages:order.optional(),download:z.boolean().default(false),files:z.record(z.string(),z.uuid()).default({})}).parse(input)
  return transaction(async c=>{
   const files:Fields={}
   const draft:Fields={name:op.name,profile:op.profile,files}
@@ -54,6 +54,14 @@ export async function example(input:unknown){
     if(op.download)files.download=pair(source)
     draft.pages=op.pages;draft.sourceId=source.id
     assets.push(source,...images)
+  }
+  if(op.profile!=='document'){
+    for(const [role,id]of Object.entries(op.files)){
+      requireValue(['poster','video'].includes(role),'Unbekannte Rolle')
+      const a=await selected(c,id)
+      files[role]=pair(a);assets.push(a)
+    }
+    if(op.profile==='external')draft.url=op.url
   }
   verifyResource(draft,assets)
   let doc:Item

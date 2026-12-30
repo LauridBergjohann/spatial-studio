@@ -19,5 +19,13 @@ export function verifyResource(d:Fields,assets:Fields[]){
   }
   if(d.files.download)requireValue(need('download','application/pdf').id===source.id,'PDF-Version prüfen')
   requireValue(Object.keys(d.files).length===d.pages.length+Number(!!d.files.download),'Seiten prüfen')
+ }else if(d.profile==='video'||d.profile==='external'){
+  need('poster')
+  if(d.profile==='video')need('video','video/webm','video/mp4')
+  else {
+   const url=URL.parse(d.url)
+   requireValue(url&&url.protocol==='https:'&&!url.username&&!url.password,'Öffentliche HTTPS-URL wählen')
+  }
+  requireValue(Object.keys(d.files).length===(d.profile==='video'?2:1),'Dateiauswahl prüfen')
  }else requireValue(false,'Unbekanntes Profil')
 }

@@ -94,6 +94,43 @@ try{
  await page.evaluate(()=>Promise.all(Array.from(document.images,img=>img.decode())))
  await page.screenshot({path:'.local/test/media-pdf.png',fullPage:true})
  console.log('G browser validates missing page and shows two ordered previews')
+const movie=await page.evaluate(async()=>{
+ const canvas=document.createElement('canvas')
+ canvas.width=160;canvas.height=90
+ const ctx=canvas.getContext('2d')!
+ const stream=canvas.captureStream(12)
+ const recorder=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp8'})
+ const chunks:Blob[]=[]
+ recorder.ondataavailable=e=>chunks.push(e.data)
+ const done=new Promise<void>(ok=>recorder.onstop=()=>ok())
+ recorder.start()
+ for(let n=0;n<10;n++){ctx.fillStyle=n%2?'#2a606c':'#d09162';ctx.fillRect(0,0,160,90);await new Promise(r=>setTimeout(r,110))}
+ recorder.stop();await done;stream.getTracks().forEach(t=>t.stop())
+ return Array.from(new Uint8Array(await new Blob(chunks).arrayBuffer()))
+})
+const film=await receive(data('Film.webm',Buffer.from(movie)))
+await assert.rejects(receive(data('Film.webm',Buffer.from('bad'))),/Videospur/)
+const poster=await receive(data('Titel.png',await sharp({create:{width:160,height:90,channels:3,background:'#198477'}}).png().toBuffer()))
+const local={name:'Kurzfilm',profile:'video',action:'prepare',files:{video:film.file,poster:poster.file}}
+await assert.rejects(example({...local,files:{video:film.file}}),/poster/)
+const filmRelease=await example(local)
+await status(film.file);await go(filmRelease.candidate!)
+await status(poster.file,200,'image/png')
+const fragment=await status(film.file,206,'video/webm',{Range:'bytes=3-20'})
+assert.equal(fragment.headers.get('content-range'),'bytes 3-20/'+movie.length)
+assert.deepEqual(Buffer.from(await fragment.arrayBuffer()),Buffer.from(movie.slice(3,21)))
+await status(film.file,416,undefined,{Range:'bytes=999999999-'})
+await page.goto(origin+'/medien')
+await page.evaluate(async id=>{
+const v=document.createElement('video');v.src='/media/'+id;v.muted=true
+await v.play();if(v.videoWidth!==160||v.videoHeight!==90)throw Error('Playback');v.pause()
+},film.file)
+const remote={name:'Projektfilm',profile:'external',action:'prepare',files:{poster:poster.file},url:'https://example.invalid/project.webm'}
+await assert.rejects(example({...remote,url:'file:///test'}),/HTTPS/)
+const ext=await example(remote);await go(ext.candidate!)
+assert.equal((await sql("SELECT * FROM release_files WHERE release_id=$1 AND document_id=$2",[ext.candidate,ext.id])).length,2)
+console.log('H WebM playback, exact ranges, invalid range, mandatory poster and external source OK')
+
  // Type scenarios
  await back(next.candidate!)
  const old=await info(doc.id)
