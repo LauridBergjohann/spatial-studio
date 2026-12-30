@@ -1,3 +1,4 @@
+import { verify } from './website.ts';
 import { sectionKeys } from '../section-keys.ts';
 import { isDeepStrictEqual as same } from 'node:util';
 import { z } from 'zod';
@@ -29,14 +30,14 @@ async function inventory(c: Client) {
       `SELECT d.id,d.kind,d.version,d.source_key,d.archived_at,
  jsonb_build_object('position',draft->'position','slugs',draft->'slugs','pageSpec',draft->'pageSpec') draft,
  draft->'title' title,draft->'navigationTitle' short,draft->>'area' area,draft->>'template' template,
- draft->>'rank' rank, coalesce(draft->'anchors','[]')||jsonb_path_query_array(draft,'$.sections.** ? (@.type != null).id') anchors,
+ draft->>'global' AS group_id,draft->>'rank' rank, coalesce(draft->'anchors','[]')||jsonb_path_query_array(draft,'$.sections.** ? (@.type != null).id') anchors,
  EXISTS(SELECT FROM content_refs WHERE source_id=d.id AND revision_id IS NULL AND issue IS NOT NULL)
  OR (draft ? 'pageSpec' AND ('' IN (draft#>>'{title,de}',draft#>>'{title,en}',draft#>>'{description,de}',draft#>>'{description,en}'))) problem,
  r.version live, o.payload->'slugs' published
  FROM content_items d LEFT JOIN release_members m ON m.document_id=d.id AND m.release_id=$1
  LEFT JOIN core_revisions r ON r.id=m.revision_id
  LEFT JOIN release_outputs o ON o.document_id=d.id AND o.release_id=$1 AND o.locale='de'
- WHERE d.kind IN ('page','catalog','post') OR d.kind='menu' AND draft ? 'area' ORDER BY d.id`,
+ WHERE d.kind IN ('page','catalog','post') OR d.kind='menu' AND (draft ? 'area' OR draft ? 'global') ORDER BY d.id`,
       [active.release_id]
     )
   ).rows;
@@ -51,7 +52,7 @@ async function inventory(c: Client) {
     path: index.paths.get(x.id),
     share: shares.get(x.id),
     anchors: [...new Set(x.anchors)],
-    problem: !!x.problem || (!x.area && !index.paths.has(x.id))
+    problem: !!x.problem || (!x.area && !x.group_id && !index.paths.has(x.id))
   }));
   return { rows, index, active };
 }
@@ -91,6 +92,13 @@ export async function outline(c: Client, p: URLSearchParams) {
       [id]
     )
   ).rows[0];
+  if (item?.draft.global)
+    item.active = (
+      await c.query(
+        "select locale,payload->'values' as vals from release_outputs where release_id=$1 and document_id=$2",
+        [active.release_id, id]
+      )
+    ).rows;
   const incoming = (
     await c.query(
       `SELECT source_id,source_key,d.kind,source_version,locale,pointer,role,anchor,
@@ -128,6 +136,7 @@ const details = z.object({
   description: pair,
   navigationTitle: pair.optional(),
   seoTitle: pair.optional(),
+  hideSocial: z.boolean().optional(),
   seoDescription: pair.optional(),
   slugMode: z.object({ de: z.enum(['auto', 'manual']), en: z.enum(['auto', 'manual']) }).optional(),
   searchable: z.boolean(),
@@ -198,6 +207,15 @@ export async function edit(c: Client, q: Fields) {
       ).rowCount === selection.length,
       'Auswahl prüfen'
     );
+    requireValue(
+      !(
+        await c.query(
+          "SELECT FROM content_items WHERE id=ANY($1) AND kind='menu' AND draft ? 'global'",
+          [selection.filter((x) => x.remove).map((x) => x.id)]
+        )
+      ).rowCount,
+      'Website-Gruppen müssen vollständig bleiben'
+    );
     const release = await prepare(c, selection);
     return { release, ...(await comparison(c, active.release_id, release)) };
   }
@@ -234,6 +252,11 @@ export async function edit(c: Client, q: Fields) {
   requireValue(item && item.version === q.version, 'Versionskonflikt · Entwurf erneut laden');
   const d = item.draft;
   if (item.kind === 'menu') {
+    if (d.global) {
+      requireValue(q.action === 'save', 'Website-Aktion prüfen');
+      const next = verify({ ...d, values: q.draft.values, images: q.draft.images }, false);
+      return saved(same(d, next) ? item : await change(c, item, next));
+    }
     requireValue(q.action === 'save' && d.area, 'Menüaktion prüfen');
     const next = canonicalLinks({ area: d.area, items: q.draft.items }, item.id, index);
     validateMenu(next);

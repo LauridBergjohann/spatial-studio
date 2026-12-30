@@ -757,15 +757,17 @@
                   Zum Entwurf ↗
                 </a>{:else if ['catalog', 'page', 'menu'].includes(u.kind)}<a
                   class="link"
-                  href={(u.kind === 'menu' ? '/website' : '/seiten') +
-                    '?id=' +
-                    u.id +
-                    '&lang=' +
-                    u.locale +
-                    '&section=' +
-                    (u.section ?? '') +
-                    '&field=' +
-                    encodeURIComponent(u.pointer)}
+                  href={u.kind === 'menu'
+                    ? '/website?group=' + u.key.replace(/^website-/, '') + '&lang=' + u.locale
+                    : '/seiten' +
+                      '?id=' +
+                      u.id +
+                      '&lang=' +
+                      u.locale +
+                      '&section=' +
+                      (u.section ?? '') +
+                      '&field=' +
+                      encodeURIComponent(u.pointer)}
                 >
                   Zum Entwurf ↗
                 </a>{/if}

@@ -151,8 +151,8 @@ small {
   color: var(--muted);
   font-size: 12px;
 }
-input[aria-invalid],
-textarea[aria-invalid] {
+input[aria-invalid='true'],
+textarea[aria-invalid='true'] {
   outline: 2px solid var(--red);
   outline-offset: 1px;
 }

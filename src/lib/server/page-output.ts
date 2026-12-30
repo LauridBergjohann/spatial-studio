@@ -38,6 +38,8 @@ export function pageOutput(
     navigationTitle: doc.navigationTitle || doc.title,
     seoTitle: doc.seoTitle || doc.title,
     seoDescription: doc.seoDescription || doc.description,
+    ...(doc.seoTitle ? { fixedTitle: true } : {}),
+    ...(doc.hideSocial ? { hideSocial: true } : {}),
     searchable: doc.searchable !== false,
     sitemap: doc.sitemap !== false,
     indexable: doc.indexable !== false,

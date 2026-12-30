@@ -188,6 +188,7 @@
   function loop(video: Fields, yes: boolean) {
     remember();
     video.mode = yes ? 'loop' : 'player';
+    if (yes && !video.controls) video.inheritControls = true;
     if (yes) {
       video.provider = 'html5';
       video.poster ??= '';
@@ -507,7 +508,26 @@
       </Entries>
     {:else if ['rich', 'description', 'action', 'media', 'clip', 'video', 'controls', 'art'].includes(role)}
       {#if role !== 'controls' || obj.mode === 'loop'}
-        {#if v}
+        {#if role === 'controls'}
+          <label>
+            Videosteuerung<select
+              value={obj.inheritControls ? 'global' : 'local'}
+              onchange={(e) => {
+                remember();
+                obj.inheritControls = e.currentTarget.value === 'global';
+              }}
+            >
+              <option value="global">Standard verwenden · Website</option><option value="local">
+                Eigene Werte
+              </option>
+            </select>
+          </label>
+        {/if}
+        {#if role === 'controls' && obj.inheritControls}
+          <small>
+            Beschriftungen aus Website → Komponenten. Die Vorschau zeigt die gewählte Freigabe.
+          </small>
+        {:else if v}
           {#if role === 'art'}{@render art(v)}
           {:else if role === 'rich' || role === 'description'}<strong>{label}</strong>
             {#if k === 'introductionContent'}<small>Hat Vorrang vor der Einführung.</small>{/if}

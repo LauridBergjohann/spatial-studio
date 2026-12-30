@@ -1,5 +1,6 @@
 import type { Client } from './records.ts';
 import type { Fields } from '../content.ts';
+import { decorated } from './website.ts';
 import { preview } from './publication.ts';
 function diff(out: Fields[], a: any, b: any, path = '') {
   if (a === b) return;
@@ -15,16 +16,29 @@ export async function comparison(c: Client, active: string, release: string) {
   const old = (
     await c.query('SELECT document_id,locale,payload FROM release_outputs WHERE release_id=$1', [active])
   ).rows;
-  const index = new Map(old.map((x) => [x.document_id + x.locale, x]));
+  const index = new Map(
+    decorated(old.filter((x) => x.locale === 'de'))
+      .concat(decorated(old.filter((x) => x.locale === 'en')))
+      .map((x) => [x.document_id + x.locale, x])
+  );
   const changes = [];
-  for (const x of outputs) {
+  for (const x of [
+    ...decorated(outputs.filter((x) => x.locale === 'de')),
+    ...decorated(outputs.filter((x) => x.locale === 'en'))
+  ]) {
     const key = x.document_id + x.locale,
       previous = index.get(key),
       fields: Fields[] = [];
     index.delete(key);
     if (x.payload?.fileId) continue;
     diff(fields, previous?.payload, x.payload);
-    changes.push({ id: x.document_id, lang: x.locale, path: x.payload.slug, fields });
+    changes.push({
+      id: x.document_id,
+      lang: x.locale,
+      path: x.payload.slug,
+      ...(x.payload.titleSource ? { title: x.payload.seoTitle, source: x.payload.titleSource } : {}),
+      fields
+    });
   }
   for (const x of index.values())
     changes.push({

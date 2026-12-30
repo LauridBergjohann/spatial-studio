@@ -615,6 +615,10 @@
         {/each}
         <details>
           <summary>SEO & Auffindbarkeit</summary>
+          <small>Eigener Titel hat Vorrang. Leer lassen für Seitentitel mit Website-Vorlage.</small>
+          <label>
+            <input type="checkbox" bind:checked={d.hideSocial} />Vorschaubild beim Teilen ausblenden
+          </label>
           <Field obj={d} field="seoTitle" label="SEO-Titel" {lang} />
           <Field obj={d} field="seoDescription" label="SEO-Beschreibung" {lang} rows={3} />
           {#each [['searchable', 'Interne Suche'], ['sitemap', 'Sitemap'], ['indexable', 'Indexierung']] as f}<label

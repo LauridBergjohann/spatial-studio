@@ -1,3 +1,5 @@
+import { interpolate } from '../website.ts';
+import { verify, settings, mediaControls } from './website.ts';
 import { markdown } from './markdown.ts';
 import { predecessor } from '../section-keys.ts';
 import { randomBytes } from 'node:crypto';
@@ -82,8 +84,9 @@ export function addresses(items: Item[], prior: Address[], history: Address[] = 
     requireValue([1, 2].includes(d.format), 'Unbekanntes Format ' + d.source_key);
     if (d.kind !== 'post') {
       if (d.kind === 'menu' && d.draft.area) validateMenu(d.draft);
+      if (d.kind === 'menu' && d.draft.global) verify(d.draft);
       const result =
-        d.kind === 'menu' && d.draft.area
+        d.kind === 'menu' && (d.draft.area || d.draft.global)
           ? { success: true, error: undefined }
           : formats[d.kind].safeParse(original(d));
       requireValue(
@@ -250,10 +253,13 @@ export function inspect(
               kind: 'document',
               document: {
                 pages: localize(block.media.document.pages, l),
-                label:
-                  l === 'de'
-                    ? 'Zur Veröffentlichung „' + title + '“'
-                    : 'View publication “' + title + '”',
+                label: interpolate(
+                  [...items.values()].find((x) => x.draft.global === 'components')?.draft.values[
+                    'media.publication'
+                  ]?.[l] ??
+                    (l === 'de' ? 'Zur Veröffentlichung „{title}“' : 'View publication “{title}”'),
+                  { title }
+                ),
                 href: result.href,
                 variant: 'compact',
                 mode: 'enter'
@@ -399,6 +405,8 @@ export function project(
     )
   );
   if (errors.length) throw new ContentError(errors.join(' · '));
+  const mediaLabels = items.find((x) => x.kind === 'menu' && x.draft.global === 'components')?.draft
+    .values;
   const projected = new Map<string, Projection>(),
     stack = new Set<string>();
   const byId = new Map(inspected.map((d) => [d.item.id, d]));
@@ -410,6 +418,7 @@ export function project(
     stack.add(k);
     const { item, read } = byId.get(id)!;
     const { edges, resolved, files } = read.find((r) => r.l === l)!;
+    if (item.kind === 'post' || item.draft.pageSpec) mediaControls(resolved.sections, mediaLabels, l);
     const embedded: Fields = {};
     for (const edge of edges.filter((e) => e.role === 'embed')) {
       const child = render(edge.target!, l);
@@ -463,6 +472,9 @@ export function project(
         if (file) visible.push({ ...file, pointer: '/teaserVideo/src' });
       }
       row = { item, locale: l, files: visible, ...post };
+    } else if (item.kind === 'menu' && item.draft.global) {
+      const visible: Usage[] = [];
+      row = { item, locale: l, files: visible, payload: settings(resolved, l, assets, visible) };
     } else if (item.kind === 'menu' && item.draft.area) {
       row = { item, locale: l, files, payload: menuOutput(resolved, l) };
     } else if (item.draft.pageSpec && isPage(item)) {

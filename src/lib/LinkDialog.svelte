@@ -31,7 +31,9 @@
     auto = $state(true),
     error = $state(''),
     candidates = $state<string[]>([]);
-  let rows: Fields[] = $derived(list.rows.filter((x: Fields) => !x.area && !x.archived_at)),
+  let rows: Fields[] = $derived(
+      list.rows.filter((x: Fields) => !x.area && !x.group_id && !x.archived_at)
+    ),
     target = $derived(rows.find((x) => x.id === selected));
   const title = (x: Fields) => x.title?.[lang] || 'Ohne Titel';
   let matches = $derived(

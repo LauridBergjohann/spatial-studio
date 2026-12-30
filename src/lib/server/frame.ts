@@ -1,6 +1,9 @@
+import { decorated, dictionary } from './website.ts';
 import { reader } from './db.ts';
 import type { Fields, Locale } from '../content.ts';
 export function frame(rows: Fields[], path: string | null, discovery = false) {
+  const globals = dictionary(rows);
+  rows = decorated(rows);
   const current = rows.find((x) => x.path === path && x.kind !== 'menu');
   const menu = (area: string) =>
     rows.find((x) => x.kind === 'menu' && x.payload.area === area)?.payload.items;
@@ -12,6 +15,17 @@ export function frame(rows: Fields[], path: string | null, discovery = false) {
     });
   return {
     version: 1,
+    ...(globals
+      ? {
+          globals: discovery
+            ? Object.fromEntries(
+                Object.entries(globals).filter(([k]) =>
+                  /^(tags|feed|search)\.|^images\.logoLight$/.test(k)
+                )
+              )
+            : globals
+        }
+      : {}),
     ...(path === null
       ? {
           pages: rows

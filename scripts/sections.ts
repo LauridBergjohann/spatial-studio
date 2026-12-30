@@ -3,6 +3,9 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { join, basename, resolve, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual as same } from 'node:util';
+import { groups } from '../src/lib/website.ts';
+import { verify } from '../src/lib/server/website.ts';
+import { identity } from '../src/lib/server/records.ts';
 import sharp from 'sharp';
 import { db, transaction } from '../src/lib/server/db.ts';
 import {
@@ -103,7 +106,14 @@ async function media(c: Client, path: string, links: Map<string, string>) {
       ),
       'Nur eigenständige SVG-Grafiken ohne aktive Inhalte'
     );
-  const data = svg ? await sharp(raw, { limitInputPixels: 32_000_000 }).png().toBuffer() : raw;
+  const data = svg
+    ? await sharp(raw, {
+        limitInputPixels: 32_000_000,
+        density: path.startsWith('/branding/') ? 216 : 72
+      })
+        .png()
+        .toBuffer()
+    : raw;
   const photo = await prepareImage(data, basename(path) + (svg ? '.png' : ''));
   const inherited = links.get(path);
   const prior =
@@ -173,6 +183,79 @@ async function blogLinks(c: Client) {
   }
   return found;
 }
+async function importGlobals(c: Client, plan: boolean) {
+  const seed = JSON.parse(readFileSync(realpathSync(names[1]), 'utf8'));
+  const files: Record<string, string> = {
+    logoLight: '/branding/logo-light.svg',
+    logoDark: '/branding/logo-dark.svg',
+    icon: '/branding/favicon-48.png',
+    apple: '/branding/apple-touch-icon.png'
+  };
+  const hashes = Object.values(files).map(address);
+  requireValue(same(Object.keys(seed).sort(), Object.keys(groups).sort()), 'Website-Gruppen fehlen');
+  const selection = [];
+  for (const global of Object.keys(groups)) {
+    const d: Fields = { global, values: {}, rules: {}, images: {} };
+    for (const [k, v] of Object.entries(seed[global]) as [string, Fields][]) {
+      d.rules[k] = {
+        label: v.label,
+        context: v.context,
+        params: [...new Set([...v.en.matchAll(/\{([a-zA-Z]+)\}/g)].map((m) => m[1]))]
+      };
+      d.values[k] = { de: v.de, en: v.en };
+    }
+    if (global === 'seo') d.images.share = {};
+    const key = 'website-' + global;
+    const signature = digest([1, d, global === 'brand' ? hashes : []]);
+    const prev = (
+      await c.query(
+        'SELECT d.version,s.version AS imported,s.signature FROM content_items d LEFT JOIN section_imports s ON d.id=s.document_id WHERE d.source_key=$1',
+        [key]
+      )
+    ).rows[0];
+    const status = prev
+      ? prev.version === prev.imported && prev.signature === signature
+        ? 'unchanged'
+        : 'conflict'
+      : 'new';
+    console.log(JSON.stringify({ key, signature, status, texts: Object.keys(d.rules).length }));
+    if (prev) {
+      requireValue(plan || status === 'unchanged', key + ' · Neuere Arbeit oder geänderte Quelle');
+      continue;
+    }
+    if (global === 'brand')
+      for (const [id, path] of Object.entries(files))
+        d.images[id] = { src: privateUrl(plan ? crypto.randomUUID() : await media(c, path, new Map())) };
+    verify(d);
+    if (plan) continue;
+    const doc = await identity(c, 'menu', key, d, 1, 2, 'website');
+    await reindex(c, doc);
+    selection.push({ id: doc.id, version: doc.version, signature });
+  }
+  if (plan || !selection.length) return;
+  const candidate = await prepare(
+    c,
+    selection.map(({ id, version }) => ({ id, version }))
+  );
+  for (const { id, version, signature } of selection) {
+    const rows = await c.query(
+      'SELECT locale,payload FROM release_outputs WHERE release_id=$1 AND document_id=$2',
+      [candidate, id]
+    );
+    requireValue(rows.rowCount === 2, 'Sprachausgabe fehlt');
+    for (const { locale, payload } of rows.rows)
+      for (const [k, x] of Object.entries(seed[payload.global]) as [string, Fields][])
+        requireValue(payload.values[k] === x[locale], k + ' · Ausgabe weicht ab');
+    await c.query('INSERT INTO section_imports VALUES($1,$2,$3,$4)', [
+      id,
+      signature,
+      version,
+      candidate
+    ]);
+  }
+  if (mode === '--apply') await activate(c, candidate);
+  console.log({ candidate, groups: selection.length });
+}
 async function run(c: Client) {
   const plan = mode === '--plan';
   requireValue(
@@ -183,6 +266,7 @@ async function run(c: Client) {
   else await c.query('SELECT pg_advisory_xact_lock(40404)');
   if (mode === '--interrupt')
     requireValue(process.env.STUDIO_INSTANCE === 'rehearsal', 'Nur in der Probe');
+  if (names[0] === 'website') return importGlobals(c, plan);
   const before = await state(c);
   const all: string[] = json('pages/index');
   const keys = names[0] === 'all' ? all : names;

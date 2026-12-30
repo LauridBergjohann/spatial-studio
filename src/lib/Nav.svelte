@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Globe from '@lucide/svelte/icons/globe';
   import Images from '@lucide/svelte/icons/images';
   import FileText from '@lucide/svelte/icons/file-text';
   import Panels from '@lucide/svelte/icons/panels-top-left';
@@ -16,6 +17,9 @@
   <a href="/navigation" aria-current={area === 'menus' ? 'page' : undefined}>
     <Menu size={17} />Navigation
   </a>
+  <a href="/website" aria-current={area === 'website' ? 'page' : undefined}>
+    <Globe size={17} />Website
+  </a>
 </nav>
 
 <style>
@@ -27,6 +31,8 @@
     gap: 8px;
   }
   nav {
+    overflow-x: auto;
+    min-width: 0;
     margin-left: 4vw;
     margin-right: auto;
     gap: 24px;

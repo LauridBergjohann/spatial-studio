@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { groups, type Group } from './website.ts';
   import { onMount } from 'svelte';
   import { type Fields, type Locale } from './content.ts';
   import { request } from './structure.ts';
@@ -37,6 +38,7 @@
   function name(id: string) {
     const x = rows.find((y) => y.id === id);
     return (
+      groups[x?.group_id as Group]?.[0] ||
       x?.title?.[lang] ||
       ({ main: 'Hauptmenü', footer: 'Footer' } as Fields)[x?.area] ||
       x?.source_key ||
@@ -100,7 +102,9 @@
         rel="noopener"
         href={x.kind === 'post'
           ? '/editor/' + x.source_key
-          : (x.area ? '/navigation' : '/seiten') + '?id=' + x.id}
+          : x.group_id
+            ? '/website?group=' + x.group_id
+            : (x.area ? '/navigation' : '/seiten') + '?id=' + x.id}
       >
         Zur Fundstelle · {name(x.id)} ↗
       </a>{/each}
@@ -124,7 +128,9 @@
           </span>
           <select aria-label={name(x.id)} bind:value={selected[x.id]}>
             <option value="">Unberührt</option><option value="include">Entwurf v{x.version}</option>
-            {#if x.live && !x.home && !x.area}<option value="remove">Zurücknehmen</option>{/if}
+            {#if x.live && !x.home && !x.area && !x.group_id}<option value="remove">
+                Zurücknehmen
+              </option>{/if}
           </select>
         </div>
       {/each}
@@ -200,6 +206,18 @@
         {name(edge.target_id)} · bisher {edge.role} aus {name(edge.source_id)} · {edge.locale}
         {edge.pointer}
       </small>{/each}
+    {#if current.group_id}
+      <h3>{groups[current.group_id as Group][1]}</h3>
+      {#each data.changes
+        .filter((x: Fields) => x.source === 'Dokument' || x.path === '' || x.fields.some((f: Fields) => f.path === '/seoTitle'))
+        .slice(0, 8) as x}
+        <small>
+          {name(x.id)} · {x.lang.toUpperCase()} · {x.title} · {x.source}{x.source === 'Dokument'
+            ? ' · lokale Ausnahme'
+            : ''}
+        </small>
+      {/each}
+    {/if}
     {#if data.paths.length}
       <h2>Adressen im Teilbaum</h2>
       {#each data.paths as path}
