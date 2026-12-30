@@ -9,7 +9,7 @@ const publicKeys = new Set(
     ' '
   )
 );
-function project(obj: any): any {
+export function project(obj: any): any {
   if (Array.isArray(obj)) return obj.map(project);
   if (!obj || typeof obj !== 'object') return obj;
   return Object.fromEntries(

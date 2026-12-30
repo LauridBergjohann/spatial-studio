@@ -149,7 +149,7 @@ export function move(
 ): Position {
   return { ...position, parentId, explicit: recalculate ? {} : (previous ?? position.explicit) };
 }
-export function tree(nodes: Map<string, Position>, paths: Paths) {
+export function tree(nodes: Map<string, Position>, paths: Paths, blog?: string) {
   const pending = new Set<string>(),
     crumbs = new Map<string, string[]>(),
     roots = [...nodes.values()].filter((p) => p.home);
@@ -170,7 +170,8 @@ export function tree(nodes: Map<string, Position>, paths: Paths) {
         n.explicit?.[l] ?? [parent?.[l], n.slug[l]].filter(Boolean).join('/'),
         n.home
       );
-      if (/^blog(?:\/|$)/.test(out[l])) throw Error('Blogroute reserviert');
+      if (/^blog(?:\/|$)/.test(out[l]) && !(id === blog && out[l] === 'blog'))
+        throw Error('Blogroute reserviert');
     }
     pending.delete(id);
     paths.set(id, out);

@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { ContentError, mediaPattern, type Draft, type Fields } from '../content.ts';
 import {
   digest,
+  original,
   referenceIndex,
   freeze,
   identity,
@@ -135,7 +136,7 @@ function catalogHash(items: Item[]) {
     items
       .filter((x) => x.kind === 'catalog')
       .sort((a, b) => a.id.localeCompare(b.id))
-      .map((x) => x.draft)
+      .map(original)
   );
 }
 async function hasLibrary(c: Client) {
@@ -251,11 +252,18 @@ export async function prepare(c: Client, selection: Selection[], options: Option
     }
   }
   const list = [...chosen.values()];
+  const pages = list.some((x) => x.draft.pageSpec);
+  if (pages || list.some((x) => x.kind === 'menu' && x.draft.area))
+    requireValue(
+      list.filter((x) => x.draft.position?.home && x.kind === 'catalog' && x.source_key === 'home')
+        .length === 1,
+      'Startseite fehlt'
+    );
   const pinned = new Map<string, Fields>();
   for (const row of (
     await c.query(`SELECT DISTINCT ON (m.revision_id,locale) m.revision_id,locale,payload,m.document_id,snapshot,generation FROM activations
     JOIN release_members m USING(release_id) JOIN release_outputs USING(release_id,document_id) JOIN core_revisions cr ON cr.id=m.revision_id
-    WHERE m.kind='post' ORDER BY m.revision_id,locale,generation DESC`)
+    WHERE m.kind IN ('post','catalog','page') ORDER BY m.revision_id,locale,generation DESC`)
   ).rows) {
     pinned.set(row.revision_id + ':' + row.locale, row.payload);
     const key = 'last:' + row.document_id + ':' + row.locale;
@@ -324,7 +332,12 @@ export async function prepare(c: Client, selection: Selection[], options: Option
   const id = (
     await c.query(
       'INSERT INTO releases(base_generation,selection,catalog_hash,resolver) VALUES($1,$2,$3,$4) RETURNING id',
-      [active.generation, JSON.stringify(selection), catalogHash(list), resolver]
+      [
+        active.generation,
+        JSON.stringify(selection),
+        catalogHash(pages ? items : list),
+        pages ? 'studio-pages/1' : resolver
+      ]
     )
   ).rows[0].id as string;
   // Bulk writes keep the number of queries independent of links, sections and languages.
@@ -448,9 +461,17 @@ async function flip(c: Client, id: string, rollback?: string, interrupt = false)
   const r = (
     await c.query('SELECT *,digest=release_manifest(id) verified FROM releases WHERE id=$1', [id])
   ).rows[0];
-  requireValue(r?.verified && r.resolver === resolver, 'Release unvollständig oder inkompatibel');
   requireValue(
-    catalogHash(await members(c, id)) === r.catalog_hash && catalogHash(await all(c)) === r.catalog_hash,
+    r?.verified && [resolver, 'studio-pages/1'].includes(r.resolver),
+    'Release unvollständig oder inkompatibel'
+  );
+  const inventory = await all(c),
+    selected = await members(c, id);
+  const scope = new Set(selected.map((x) => x.id));
+  requireValue(
+    catalogHash(selected) ===
+      catalogHash(r.resolver === resolver ? inventory : inventory.filter((x) => scope.has(x.id))) &&
+      catalogHash(inventory) === r.catalog_hash,
     'Katalogstand prüfen'
   );
   if (rollback !== undefined)

@@ -20,7 +20,17 @@ import {
   type Lookup,
   type Position
 } from '../routes.ts';
-import { formats, fileRef, lookup, requireValue, type Item, type Edge } from './records.ts';
+import { pageOutput } from './page-output.ts';
+import {
+  isPage,
+  original,
+  formats,
+  fileRef,
+  lookup,
+  requireValue,
+  type Item,
+  type Edge
+} from './records.ts';
 import { postOutput, type AssetRow, type Usage } from './posts.ts';
 
 export type Projection = {
@@ -68,19 +78,20 @@ export function addresses(items: Item[], prior: Address[], history: Address[] = 
   for (const d of items) {
     requireValue([1, 2].includes(d.format), 'Unbekanntes Format ' + d.source_key);
     if (d.kind !== 'post') {
-      const result = formats[d.kind].safeParse(d.draft);
+      const result = formats[d.kind].safeParse(original(d));
       requireValue(
         result.success,
         d.source_key + ' · ' + result.error?.issues.map((i) => i.path.join('/')).join(', ')
       );
     }
-    if (d.kind === 'page') positions.set(d.id, d.draft.position);
+    if (isPage(d)) positions.set(d.id, d.draft.position);
     if (d.kind === 'catalog') {
-      for (const path of Object.values(d.draft.slugs as Text))
+      const source = original(d);
+      for (const path of Object.values(source.slugs as Text))
         validatePath(path, d.source_key === 'home');
-      for (const path of new Set<string>([...Object.values(d.draft.slugs as Text), ...d.draft.aliases]))
+      for (const path of new Set<string>([...Object.values(source.slugs as Text), ...source.aliases]))
         history.push({ namespace: 'neutral', path, document_id: d.id, source: 'catalog' });
-      for (const path of d.draft.aliases)
+      for (const path of source.aliases)
         for (const namespace of locales)
           history.push({ namespace, path, document_id: d.id, source: 'previousSlugs' });
     }
@@ -91,7 +102,11 @@ export function addresses(items: Item[], prior: Address[], history: Address[] = 
         validatePath(path);
       }
   }
-  const crumbs = tree(positions, paths);
+  const crumbs = tree(
+    positions,
+    paths,
+    items.find((d) => d.kind === 'catalog' && d.source_key === 'blog')?.id
+  );
   const shares = new Map<string, string>(),
     proposed = new Map<string, Address>();
   const put = (a: Address) => {
@@ -139,7 +154,7 @@ export function inspect(
     const doc = items.get(id);
     if (
       !doc ||
-      (kind && doc.kind !== kind) ||
+      (kind && (kind === 'page' ? !isPage(doc) : doc.kind !== kind)) ||
       (!kind && !context.paths.has(id)) ||
       (anchor && !targets.get(id)?.has(anchor))
     ) {
@@ -214,7 +229,7 @@ export function inspect(
         list.forEach((v, i) => {
           const path = pointer + (name === 'projectIds' ? '/' + i : '');
           const t = target(context.keys.get(v) ?? v, path, name, 'catalog');
-          if (t && name === 'teaserFrom' && !t.draft.hero) issue(path, 'video', 'Hero-Video fehlt');
+          if (t && name === 'teaserFrom' && !original(t).hero) issue(path, 'video', 'Hero-Video fehlt');
         });
       }
       result[name] = walk(value, pointer, name === 'action' && p.includes('/events/') ? obj : undefined);
@@ -227,6 +242,7 @@ export function inspect(
   }
   const localized = localize(item.draft, l);
   // The blog validator still expects both language maps. Only rewrite nested links.
+  if (item.draft.pageSpec) delete localized.basis;
   const resolved = walk(localized, '');
   return { edges, files, resolved };
 }
@@ -352,6 +368,16 @@ export function project(
       }
       const post = postOutput(doc, l, assets, visible);
       row = { item, locale: l, files: visible, ...post };
+    } else if (item.draft.pageSpec && isPage(item)) {
+      const ancestors = (crumbs.get(id) ?? []).map((parent) => byId.get(parent)!.item);
+      const doc = withDefaults(
+        resolved,
+        l,
+        (file) => byId.get(assets.get(file)?.media_id ?? '')?.item.draft.meta?.alt?.[l]
+      );
+      const last = pinned.get('last:' + item.id + ':' + l);
+      if (last) preserveDefaults(doc, item.draft, last, l, assets);
+      row = { item, locale: l, files, ...pageOutput(item, doc, l, refs.paths, ancestors, assets) };
     } else {
       if (item.kind === 'resource' && !item.draft.profile)
         for (const f of files) {

@@ -106,6 +106,9 @@ export async function freeze(
   );
   return { ...item, revision_id: result.rows[0].id };
 }
+export const isPage = (x: Item) => x.kind === 'page' || (x.kind === 'catalog' && !!x.draft.pageSpec);
+export const original = (x: Item): Fields =>
+  x.kind === 'catalog' && x.draft.pageSpec ? x.draft.basis : x.draft;
 export function lookup(items: Item[], prior: Parameters<typeof claim>[1][]): Lookup {
   const keys = new Map<string, string>(),
     claims = new Map<string, string>(),
@@ -118,7 +121,7 @@ export function lookup(items: Item[], prior: Parameters<typeof claim>[1][]): Loo
       );
       keys.set(x.source_key, x.id);
     }
-    if (x.draft.slugs) paths.set(x.id, x.draft.slugs);
+    if (!isPage(x) && x.draft.slugs) paths.set(x.id, x.draft.slugs);
   }
   for (const cl of prior) claim(claims, cl);
   return { keys, claims, paths };
@@ -129,10 +132,9 @@ export function referenceIndex(items: Item[], prior: Parameters<typeof claim>[1]
     positions = new Map<string, Position>(),
     unclaimed = new Map<string, Item[]>();
   refs.ambiguous = new Map();
-  for (const x of items)
-    if (x.kind === 'page' && x.draft.position) positions.set(x.id, x.draft.position);
+  for (const x of items) if (isPage(x) && x.draft.position) positions.set(x.id, x.draft.position);
   for (const x of items) {
-    if (x.kind === 'page') {
+    if (isPage(x)) {
       const branch = new Map<string, Position>();
       let id: string | undefined = x.id;
       while (id && !branch.has(id)) {
@@ -142,7 +144,7 @@ export function referenceIndex(items: Item[], prior: Parameters<typeof claim>[1]
         id = p.parentId;
       }
       try {
-        tree(branch, refs.paths);
+        tree(branch, refs.paths, refs.keys.get('blog'));
       } catch {
         refs.paths.delete(x.id);
       }

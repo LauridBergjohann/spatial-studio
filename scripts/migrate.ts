@@ -65,6 +65,8 @@ try {
       GRANT CONNECT ON DATABASE ${database} TO ${readerRole};
       GRANT USAGE ON SCHEMA public TO ${readerRole};
       GRANT SELECT ON delivery_posts,delivery_images TO ${readerRole};`);
+    if (ready && (await client.query("SELECT to_regclass('delivery_pages') v")).rows[0].v)
+      await client.query('GRANT SELECT ON delivery_pages,delivery_site TO ' + readerRole);
     if (fresh && !arg) {
       await client.query('GRANT SELECT ON delivery_routes,delivery_articles TO ' + readerRole);
       if (process.env.STUDIO_CATALOG) {

@@ -118,7 +118,7 @@ const issueMessages: Record<string, string> = {
   'duplicate-section-id': 'Doppelte ID',
   'invalid-section-id': 'Ungültige ID'
 };
-function checkTree(value: any, path: string, strict: boolean) {
+function checkTree(value: any, path: string, strict: boolean, page = false) {
   if (!value || typeof value !== 'object') return;
   for (const [key, item] of Object.entries(value)) {
     const field = path + '.' + key;
@@ -145,7 +145,7 @@ function checkTree(value: any, path: string, strict: boolean) {
       throw new ContentError(field + ' · Bilder und Links als strukturierte Felder anlegen');
     if (key === 'position' && (typeof item !== 'number' || item < 0 || item > 100))
       throw new ContentError(field + ' · 0 bis 100 erwartet');
-    if (key === 'headingLevel' && item === 1)
+    if (!page && key === 'headingLevel' && item === 1)
       throw new ContentError(field + ' · Überschriften ab Ebene 2 wählen');
     if (
       strict &&
@@ -167,7 +167,7 @@ function checkTree(value: any, path: string, strict: boolean) {
       throw new ContentError(field + ' · Text fehlt');
     if (strict && key === 'blocks' && Array.isArray(item) && !item.length)
       throw new ContentError(field + ' · Absatz fehlt');
-    checkTree(item, field, strict);
+    checkTree(item, field, strict, page);
   }
 }
 // Resolve on a copy. Editorial overrides, including an explicit decorative choice, win.
@@ -189,7 +189,12 @@ export function withDefaults<T>(value: T, lang: Locale, alt: (id: string) => str
   walk(copy);
   return copy;
 }
-export function resolveSections(sections: Section[], lang: Locale, strict = true): SectionData[] {
+export function resolveSections(
+  sections: Section[],
+  lang: Locale,
+  strict = true,
+  page = false
+): SectionData[] {
   const rows = localize(sections, lang) as SectionData[];
   // Page Sections validates a safe display URL. The draft keeps the full reference.
   const decoration: Fields[] = [];
@@ -222,7 +227,7 @@ export function resolveSections(sections: Section[], lang: Locale, strict = true
     if (!supported.has(s.type))
       throw new ContentError(path + '.type · Kein Studio-Renderer für ' + s.type);
     if (!id.safeParse(s.id).success) throw new ContentError(path + '.id · Ungültige ID');
-    checkTree(s, path, strict);
+    checkTree(s, path, strict, page);
     if (strict && s.type === 'heading' && !s.headline?.trim())
       throw new ContentError(path + '.headline · Überschrift fehlt');
     if (
