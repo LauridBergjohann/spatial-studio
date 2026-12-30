@@ -9,6 +9,10 @@ export const slots: Record<string, string> = {
   workbench: 'Werkstatt mit räumlichem Aufmacher',
   'vw-t3-california': 'Modell und Beschreibung'
 };
+// Both the validation pass and the lightweight picker use the effective template.
+export function generatedAnchors(key: string, template?: string): string[] {
+  return key === 'brick-design' && template === 'standard' ? ['page-heading', 'brick-builds'] : [];
+}
 export function slotError(key: string, rows: Fields[]) {
   const spec: Record<string, string[][]> = {
     home: [
@@ -34,7 +38,14 @@ export function slotError(key: string, rows: Fields[]) {
       return 'Position ' + (i + 1) + ' benötigt ' + type + (id ? ' #' + id : '');
   if (key === 'model-making' && !rows[1].list?.some((x: Fields) => x.id === 'brick-design'))
     return 'Karte für die Modellszene fehlt';
-  if (key === 'brick-design' && rows.some((x) => ['page-heading', 'brick-builds'].includes(x.id)))
-    return 'Anker für generierten Modellkatalog reserviert';
+  const reserved = generatedAnchors(key, 'standard');
+  const conflict = (sections: Fields[]): boolean =>
+    sections.some(
+      (s) =>
+        reserved.includes(s.id) ||
+        s.aliases?.some((a: string) => reserved.includes(a)) ||
+        (s.type === 'grid' && s.blocks?.some((b: Fields) => conflict(b.sections ?? [])))
+    );
+  if (reserved.length && conflict(rows)) return 'Anker für generierten Modellkatalog reserviert';
   return '';
 }

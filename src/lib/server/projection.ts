@@ -1,6 +1,7 @@
 import { interpolate } from '../website.ts';
 import { verify, settings, mediaControls } from './website.ts';
 import { markdown } from './markdown.ts';
+import { generatedAnchors } from '../slots.ts';
 import { predecessor } from '../section-keys.ts';
 import { randomBytes } from 'node:crypto';
 import {
@@ -72,7 +73,8 @@ function anchors(d: Item) {
     }
   }
   walk(d.draft.sections ?? []);
-  for (const id of d.draft.anchors ?? []) add(id, { id });
+  for (const id of [...(d.draft.anchors ?? []), ...generatedAnchors(d.source_key, d.draft.template)])
+    add(id, { id });
   return map;
 }
 
@@ -298,7 +300,13 @@ export function inspect(
           const path = pointer + (name === 'projectIds' ? '/' + i : '');
           const t = target(context.keys.get(v) ?? v, path, name, 'catalog');
           if (t?.draft.pageSpec && !t.draft.project) issue(path, 'project', 'Kein Projekt');
-          if (t && name === 'teaserFrom' && !original(t).hero) issue(path, 'video', 'Hero-Video fehlt');
+          if (t && name === 'teaserFrom') {
+            const video =
+              t.draft.template === 'standard'
+                ? localize(t.draft.sections, l)?.find((s: Fields) => s.type === 'hero')?.video?.src
+                : original(t).hero;
+            if (!video) issue(path, 'video', t.source_key + ' · Hero-Video fehlt');
+          }
         });
       }
       result[name] = walk(value, pointer, name === 'action' && p.includes('/events/') ? obj : undefined);
@@ -357,8 +365,24 @@ function preserveDefaults(
   assets: Map<string, AssetRow>
 ) {
   const before = localize(previous.snapshot, lang);
+  const usage = new Map<string, [Fields, Fields] | null>();
+  function index(o: Fields, output: Fields) {
+    if (!o || typeof o !== 'object' || !output) return;
+    if (o._key) usage.set(o._key, usage.has(o._key) ? null : [o, output]);
+    for (const k of Object.keys(o)) index(o[k], output[k]);
+  }
+  index(before, previous.payload);
   function keep(out: Fields, now: Fields, old: Fields, delivered: Fields) {
-    if (!out || !now || !old || !delivered || typeof out !== 'object') return;
+    if (!out || !now || typeof out !== 'object') return;
+    if (now._key && usage.has(now._key)) {
+      const previousUsage = usage.get(now._key);
+      if (!previousUsage) return;
+      [old, delivered] = previousUsage;
+    }
+    if (!old || !delivered) {
+      for (const key of Object.keys(out)) keep(out[key], now[key], old?.[key], delivered?.[key]);
+      return;
+    }
     if (
       now.src &&
       old.src &&

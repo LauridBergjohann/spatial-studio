@@ -63,14 +63,16 @@
     problem = '';
     hint = '';
     try {
-      if (save)
-        await request('', {
-          action: 'save',
-          id: current?.id,
-          draft: d,
-          version: current?.version,
-          generation: list.generation
-        });
+      const sent = JSON.stringify(d);
+      const written = save
+        ? await request('', {
+            action: 'save',
+            id: current?.id,
+            draft: d,
+            version: current?.version,
+            generation: list.generation
+          })
+        : undefined;
       const rows = await request('');
       const next = rows.rows.find((x: Fields) => x.group_id === (key || 'brand'));
       if (!next) {
@@ -79,11 +81,13 @@
         return;
       }
       const detail = await request('?id=' + next.id);
-      if (detail.version !== next.version) throw Error('Stand geändert. Erneut öffnen.');
+      if (detail.version !== next.version || (written && written.version !== detail.version))
+        throw Error('Stand geändert. Erneut öffnen.');
+      if (JSON.stringify(d) !== sent && !save) throw Error('Eingaben geändert. Bitte erneut wechseln.');
       list = rows;
       current = next;
-      d = detail.draft;
-      base = JSON.stringify(d);
+      if (JSON.stringify(d) === sent) d = detail.draft;
+      base = JSON.stringify(detail.draft);
       active = Object.fromEntries((detail.active ?? []).map((x: Fields) => [x.locale, x.vals]));
       if (!save) {
         q = '';

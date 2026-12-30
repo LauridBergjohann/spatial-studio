@@ -15,9 +15,17 @@ const test = 'studio_test_' + randomBytes(6).toString('hex'),
 const root = resolve('.local', test);
 const [task, ...args] = process.argv.slice(2);
 assert.ok(
-  ['test', 'media', 'resources', 'core', 'upgrade', 'review-04b', 'review-05', 'review-06'].includes(
-    task
-  )
+  [
+    'test',
+    'media',
+    'resources',
+    'core',
+    'upgrade',
+    'review-04b',
+    'review-05',
+    'review-06',
+    'review-save'
+  ].includes(task)
 );
 assert.ok(
   !process.env.DOCKER_HOST &&

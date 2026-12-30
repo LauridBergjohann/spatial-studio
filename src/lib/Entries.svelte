@@ -24,7 +24,7 @@
     children: Snippet<[Fields, number]>;
     create?: () => Fields;
   } = $props();
-  let localized = $derived(!!obj[field] && !Array.isArray(obj[field]) && lang in obj[field]),
+  let localized = $derived(!!obj[field] && !Array.isArray(obj[field]) && typeof obj[field] === 'object'),
     host = $derived(localized ? obj[field] : obj),
     key = $derived(localized ? lang : field);
   let rows: Fields[] = $derived(host[key] ?? []),
@@ -90,7 +90,7 @@
     remember();
     if (first) delete obj.initialItemKey;
     rows.splice(i, 1);
-    if (!rows.length && ['actions', 'captions'].includes(field)) delete host[key];
+    if (!rows.length && !localized && ['actions', 'captions'].includes(field)) delete host[key];
     void focus(Math.min(i, rows.length - 1));
   }
 </script>

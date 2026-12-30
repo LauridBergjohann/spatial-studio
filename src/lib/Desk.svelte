@@ -262,7 +262,7 @@
     </button>
   </div>
 </header>
-<div class="desk">
+<div class="desk" inert={busy} aria-busy={busy}>
   <div class="switches">
     {#each ['Baum', 'Inhalt', 'Details'] as t}<button
         class={{ primary: tab === t }}

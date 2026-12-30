@@ -1,4 +1,4 @@
-import { slots } from '../slots.ts';
+import { slots, generatedAnchors } from '../slots.ts';
 import { verify } from './website.ts';
 import { sectionKeys } from '../section-keys.ts';
 import { isDeepStrictEqual as same } from 'node:util';
@@ -31,7 +31,7 @@ async function inventory(c: Client) {
       `SELECT d.id,d.kind,d.version,d.source_key,d.archived_at,
  jsonb_build_object('position',draft->'position','slugs',draft->'slugs','pageSpec',draft->'pageSpec') draft,
  draft->'title' title,draft->'navigationTitle' short,draft->>'area' area,draft->>'template' template,
- draft->>'global' AS group_id,draft->>'rank' rank, coalesce(draft->'anchors','[]')||jsonb_path_query_array(draft,'$.sections.** ? (@.type != null).id') anchors,
+ draft->>'global' AS group_id,draft->>'rank' rank, coalesce(draft->'anchors','[]')||jsonb_path_query_array(draft,'$.**.sections[*].id')||jsonb_path_query_array(draft,'$.**.sections[*].aliases[*]') anchors,
  EXISTS(SELECT FROM content_refs WHERE source_id=d.id AND revision_id IS NULL AND issue IS NOT NULL)
  OR (draft ? 'pageSpec' AND ('' IN (draft#>>'{title,de}',draft#>>'{title,en}',draft#>>'{description,de}',draft#>>'{description,en}'))) problem,
  r.version live, o.payload->'slugs' published
@@ -52,7 +52,7 @@ async function inventory(c: Client) {
     home: draft.position?.home,
     path: index.paths.get(x.id),
     share: shares.get(x.id),
-    anchors: [...new Set(x.anchors)],
+    anchors: [...new Set([...x.anchors, ...generatedAnchors(x.source_key, x.template)])],
     problem: !!x.problem || (!x.area && !x.group_id && !index.paths.has(x.id))
   }));
   return { rows, index, active };

@@ -4,9 +4,29 @@ import { ContentError } from '../content.ts';
 // Only the parser decides whether a link is active. Edit the destination span,
 // never reserialize the Markdown or search the document for matching URLs.
 export function markdown(source: string, resolve: (url: string, n: number) => string) {
-  const md = new MarkdownIt({ html: false, linkify: false });
+  const md = new MarkdownIt({ html: false, linkify: true });
   const rule = md.inline.ruler.__rules__.find((x) => x.name === 'link')!.fn;
-  const positions = new Map<object, { offset: number; end: number }>();
+  const positions = new Map<object, { offset: number; end: number; label?: string }>();
+  for (const name of ['linkify', 'autolink']) {
+    const auto = md.inline.ruler.__rules__.find((x) => x.name === name)!.fn;
+    md.inline.ruler.at(name, (state, silent) => {
+      const start = state.pos,
+        i = state.tokens.length;
+      if (!auto(state, silent)) return false;
+      if (!silent) {
+        const tokens = state.tokens.slice(i),
+          j = tokens.findIndex((t) => t.type === 'link_open');
+        const offset =
+          name === 'linkify'
+            ? start -
+              (/[a-z][a-z0-9+.-]*$/i.exec(state.src.slice(Math.max(0, start - 10), start))?.[0].length ??
+                0)
+            : start;
+        if (j >= 0) positions.set(tokens[j], { offset, end: state.pos, label: tokens[j + 1].content });
+      }
+      return true;
+    });
+  }
   md.inline.ruler.at('link', (state, silent) => {
     const i = state.tokens.length,
       pos = state.pos;
@@ -32,7 +52,7 @@ export function markdown(source: string, resolve: (url: string, n: number) => st
     if (block.type !== 'inline' || !block.map) continue;
     for (const token of block.children ?? []) {
       if (token.type === 'image') throw new ContentError('Markdown-Bild als Bildbaustein anlegen');
-      if (token.type !== 'link_open' || token.markup === 'autolink') continue;
+      if (token.type !== 'link_open') continue;
       const dest = String(token.attrGet('href') ?? '');
       const next = resolve(dest, n++);
       if (dest === next) continue;
@@ -46,7 +66,13 @@ export function markdown(source: string, resolve: (url: string, n: number) => st
       const raw = block.content.slice(range.offset, range.end);
       if (source.slice(from, from + raw.length) !== raw)
         throw new ContentError('Markdown-Adresse prüfen');
-      edits.push({ from, to: from + raw.length, text: raw.startsWith('<') ? '<' + next + '>' : next });
+      const text =
+        range.label !== undefined
+          ? '[' + range.label.replace(/([\\`*_[\]~&<>])/g, '\\$1') + '](<' + next + '>)'
+          : raw.startsWith('<')
+            ? '<' + next + '>'
+            : next;
+      edits.push({ from, to: from + raw.length, text });
     }
   }
   for (const e of edits.reverse()) source = source.slice(0, e.from) + e.text + source.slice(e.to);
