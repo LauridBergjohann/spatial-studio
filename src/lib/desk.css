@@ -1,0 +1,189 @@
+.desk {
+  display: grid;
+  grid-template-columns: clamp(230px, 20vw, 325px) 1fr clamp(295px, 24vw, 390px);
+  height: calc(100dvh - 68px);
+  position: relative;
+}
+.desk > main,
+.desk > aside {
+  padding: 20px;
+  overflow: auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  scroll-padding: 22px;
+}
+.desk > aside {
+  background: white;
+  border-right: 1px solid var(--line);
+  gap: 13px;
+}
+.desk > .inspector {
+  border-left: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.desk > main {
+  padding: 26px clamp(18px, 2.4vw, 48px);
+}
+.desk main article,
+.sheet {
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  border-radius: 14px;
+  padding: 22px;
+  background: white;
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.desk .row,
+.sheet .row,
+.desk .bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+}
+.desk .bar {
+  justify-content: space-between;
+}
+.desk .bar h1 {
+  font-size: clamp(22px, 2.3vw, 34px);
+  overflow-wrap: anywhere;
+}
+.desk .node {
+  border: none;
+  box-shadow: none;
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  font-weight: 550;
+  padding: 9px 5px;
+}
+.desk .node span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.desk .node[aria-current] {
+  background: var(--pale);
+  color: var(--teal);
+  font-weight: 750;
+}
+.desk .node b {
+  color: var(--red);
+}
+.desk .dot {
+  width: 7px;
+  height: 7px;
+  background: #d69131;
+  border-radius: 50%;
+}
+.desk .nodes {
+  flex: 1;
+  overflow: auto;
+  min-height: 180px;
+}
+.desk .find {
+  position: relative;
+}
+.desk .find svg {
+  position: absolute;
+  top: 13px;
+  left: 10px;
+  color: var(--muted);
+}
+.desk .find input {
+  padding-left: 34px;
+}
+.desk .notice {
+  position: absolute;
+  z-index: 5;
+  bottom: 15px;
+  left: 25%;
+  right: 25%;
+  border-radius: 12px;
+  padding: 15px;
+  background: #fff2ef;
+  box-shadow: var(--shadow);
+}
+.desk summary,
+.sheet summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding: 8px 0;
+}
+.desk details > small,
+.desk details > label {
+  display: block;
+  margin: 8px 0;
+}
+.desk .segment button {
+  color: inherit;
+}
+.desk .segment button[aria-pressed='true'] {
+  background: var(--teal);
+  color: white;
+}
+.desk .row button,
+.desk .sheet button {
+  font-size: 13px;
+  padding: 6px 10px;
+}
+.desk .switches {
+  display: none;
+}
+dialog.sheet:not([open]) {
+  display: none;
+}
+dialog.sheet {
+  margin: auto;
+  max-height: 90dvh;
+  width: min(94vw, 980px);
+  color: inherit;
+  overscroll-behavior: contain;
+}
+dialog.sheet::backdrop {
+  background: #112e4266;
+  backdrop-filter: blur(2px);
+}
+.sheet hr {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.sheet > * {
+  min-width: 0;
+}
+@media (max-width: 980px) {
+  .desk {
+    grid-template-columns: 100%;
+    grid-template-rows: auto 1fr;
+  }
+  .desk > :is(main, aside):not(.front) {
+    display: none;
+  }
+  .desk .switches {
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+    padding: 8px;
+  }
+  .desk .notice {
+    left: 10px;
+    right: 10px;
+  }
+  .desk main article {
+    padding: 12px;
+  }
+  header.topbar:has(+ .desk) {
+    padding: 0 6px;
+    gap: 2px;
+  }
+  header.topbar:has(+ .desk) .inline {
+    display: none;
+  }
+}

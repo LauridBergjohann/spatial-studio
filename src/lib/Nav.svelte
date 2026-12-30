@@ -1,15 +1,20 @@
 <script lang="ts">
   import Images from '@lucide/svelte/icons/images';
   import FileText from '@lucide/svelte/icons/file-text';
-  let { media = false }: { media?: boolean } = $props();
+  import Panels from '@lucide/svelte/icons/panels-top-left';
+  import Menu from '@lucide/svelte/icons/menu';
+  let { media = false, area = '' }: { media?: boolean; area?: string } = $props();
 </script>
 
 <nav aria-label="Studio">
-  <a href="/" aria-current={!media ? 'page' : undefined}><FileText size={17} />Blogbeiträge</a><a
-    href="/medien"
-    aria-current={media ? 'page' : undefined}
-  >
+  <a href="/" aria-current={!media && !area ? 'page' : undefined}>
+    <FileText size={17} />Blogbeiträge
+  </a><a href="/medien" aria-current={media ? 'page' : undefined}>
     <Images size={18} />Medien
+  </a>
+  <a href="/seiten" aria-current={area === 'pages' ? 'page' : undefined}><Panels size={17} />Seiten</a>
+  <a href="/navigation" aria-current={area === 'menus' ? 'page' : undefined}>
+    <Menu size={17} />Navigation
   </a>
 </nav>
 
@@ -36,13 +41,14 @@
     color: var(--teal);
     border-color: var(--teal);
   }
-  @media (max-width: 680px) {
+  @media (max-width: 900px) {
     nav {
-      gap: 7px;
+      gap: 2px;
       margin: 0;
     }
     a {
-      font-size: 12px;
+      font-size: clamp(10px, 2.9vw, 13px);
+      padding-inline: 2px;
     }
     nav :global(svg) {
       display: none;

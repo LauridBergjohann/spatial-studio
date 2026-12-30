@@ -20,6 +20,7 @@ import {
   type Lookup,
   type Position
 } from '../routes.ts';
+import { menuOutput, validateMenu } from './menu.ts';
 import { pageOutput } from './page-output.ts';
 import {
   isPage,
@@ -78,7 +79,11 @@ export function addresses(items: Item[], prior: Address[], history: Address[] = 
   for (const d of items) {
     requireValue([1, 2].includes(d.format), 'Unbekanntes Format ' + d.source_key);
     if (d.kind !== 'post') {
-      const result = formats[d.kind].safeParse(original(d));
+      if (d.kind === 'menu' && d.draft.area) validateMenu(d.draft);
+      const result =
+        d.kind === 'menu' && d.draft.area
+          ? { success: true, error: undefined }
+          : formats[d.kind].safeParse(original(d));
       requireValue(
         result.success,
         d.source_key + ' · ' + result.error?.issues.map((i) => i.path.join('/')).join(', ')
@@ -191,6 +196,7 @@ export function inspect(
       return obj;
     }
     const result: Fields = Object.create(null);
+    let linked: Item | undefined;
     for (const [name, value] of Object.entries(obj)) {
       const pointer = p + '/' + escapePart(name);
       if (name === 'href') {
@@ -200,7 +206,14 @@ export function inspect(
             result.href = link;
             continue;
           }
-          if (!target(link.targetId, pointer, 'link', undefined, link.anchor)) continue;
+          linked = target(
+            link.targetId,
+            pointer,
+            item.draft.area ? 'menu' : 'link',
+            undefined,
+            link.anchor
+          );
+          if (!linked) continue;
           const block = link.anchor ? targets.get(link.targetId)?.get(link.anchor) : undefined;
           result.href = href(l, context.paths.get(link.targetId)![l], link.query, block?.id);
           if (owner && link.anchor && !owner.media && !owner.image && block?.preview) {
@@ -229,10 +242,16 @@ export function inspect(
         list.forEach((v, i) => {
           const path = pointer + (name === 'projectIds' ? '/' + i : '');
           const t = target(context.keys.get(v) ?? v, path, name, 'catalog');
+          if (t?.draft.pageSpec && !t.draft.project) issue(path, 'project', 'Kein Projekt');
           if (t && name === 'teaserFrom' && !original(t).hero) issue(path, 'video', 'Hero-Video fehlt');
         });
       }
       result[name] = walk(value, pointer, name === 'action' && p.includes('/events/') ? obj : undefined);
+    }
+    if (linked && item.draft.area) {
+      result.technicalId = linked.source_key;
+      result.label =
+        result.label?.trim() || linked.draft.navigationTitle?.[l] || linked.draft.title?.[l];
     }
     if (result.action?.preview) {
       result.media = result.action.preview;
@@ -368,6 +387,8 @@ export function project(
       }
       const post = postOutput(doc, l, assets, visible);
       row = { item, locale: l, files: visible, ...post };
+    } else if (item.kind === 'menu' && item.draft.area) {
+      row = { item, locale: l, files, payload: menuOutput(resolved, l) };
     } else if (item.draft.pageSpec && isPage(item)) {
       const ancestors = (crumbs.get(id) ?? []).map((parent) => byId.get(parent)!.item);
       const doc = withDefaults(

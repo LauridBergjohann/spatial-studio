@@ -25,6 +25,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     const owner = await session.api.getSession({ headers: request.headers });
     if (!owner)
       return request.method !== 'GET' ||
+        route === '/structure' ||
         route === '/resources' ||
         route === '/library' ||
         route.startsWith('/thumb/') ||

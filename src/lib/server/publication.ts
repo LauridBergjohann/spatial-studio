@@ -184,7 +184,12 @@ export async function prepare(c: Client, selection: Selection[], options: Option
   for (const s of selection) {
     const d = items.find((x) => x.id === s.id);
     requireValue(d && d.version === s.version, 'Veralteter Entwurf ' + s.id);
+    requireValue(!(d as Fields).archived_at || s.remove, 'Archivierte Seite zuerst wiederherstellen');
     if (s.remove) {
+      requireValue(
+        !d.draft.position?.home && !d.draft.area,
+        'Startseite und Menübereiche müssen erhalten bleiben'
+      );
       chosen.delete(s.id);
       continue;
     }
@@ -489,7 +494,10 @@ async function flip(c: Client, id: string, rollback?: string, interrupt = false)
   if (rollback === undefined) {
     for (const s of [...r.selection].sort((a, b) => a.id.localeCompare(b.id))) {
       const d = (await c.query('SELECT * FROM content_items WHERE id=$1 FOR UPDATE', [s.id])).rows[0];
-      requireValue(d?.version === s.version, 'Entwurf inzwischen verändert');
+      requireValue(
+        d?.version === s.version && (!d.archived_at || s.remove),
+        'Entwurf inzwischen verändert'
+      );
       if (d.kind === 'post')
         requireValue(
           (await c.query('SELECT version FROM documents WHERE id=$1 FOR UPDATE', [d.source_key])).rows[0]
