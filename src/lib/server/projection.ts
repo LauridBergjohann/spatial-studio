@@ -1,3 +1,4 @@
+import { checkDomain } from './domain-store.ts';
 import { interpolate } from '../website.ts';
 import { verify, settings, mediaControls } from './website.ts';
 import { markdown } from './markdown.ts';
@@ -87,8 +88,10 @@ export function addresses(items: Item[], prior: Address[], history: Address[] = 
     if (d.kind !== 'post') {
       if (d.kind === 'menu' && d.draft.area) validateMenu(d.draft);
       if (d.kind === 'menu' && d.draft.global) verify(d.draft);
+      if (d.draft.domain) checkDomain(d);
       const result =
-        d.kind === 'menu' && (d.draft.area || d.draft.global)
+        (d.kind === 'object' && d.draft.domain) ||
+        (d.kind === 'menu' && (d.draft.area || d.draft.global))
           ? { success: true, error: undefined }
           : formats[d.kind].safeParse(original(d));
       requireValue(
@@ -420,6 +423,7 @@ export function project(
 ) {
   const { refs, shares, claims, crumbs } = addresses(items, prior, history, key);
   refs.ambiguous = ambiguous;
+  requireValue(!items.some((x) => x.draft.domain), 'Fachausgabe noch nicht eingerichtet');
   const inspected = collect(items, refs, assets);
   const errors = inspected.flatMap(({ item, read }) =>
     read.flatMap((r) =>
