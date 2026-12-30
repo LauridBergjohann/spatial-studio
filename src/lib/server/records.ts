@@ -242,7 +242,7 @@ export const formats = {
     title: pair
   }),
   menu: z.object({ items: z.array(z.object({ href: internal, label: pair.optional() })) }),
-  resource: z.object({
+  resource: z.union([z.looseObject({profile:z.enum(['document','timeline']),name:z.string().min(1),files:z.record(z.string(),fileRef)}),z.object({
     group: z.string().min(1),
     files: z.strictObject({
       low: fileRef,
@@ -251,7 +251,7 @@ export const formats = {
       assembly: fileRef,
       inspection: fileRef
     })
-  }),
+  })]),
   object: z.object({ resourceId: uuid }),
   scene: z.object({
     placements: z.array(

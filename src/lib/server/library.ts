@@ -1,3 +1,4 @@
+import {prepareFile} from './formats.ts'
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { db, transaction } from './db.ts';
@@ -109,8 +110,8 @@ export async function receive(data: FormData) {
   const target = data.has('id')
     ? z.object(base).parse({ id: data.get('id'), version: Number(data.get('version')) })
     : undefined;
-  const image = await prepareImage(Buffer.from(await f.arrayBuffer()), f.name, f.type);
-  return transaction((c) => ingest(c, image, String(data.get('retry')), target));
+  const {image,spec}=await prepareFile(f)
+  return transaction(c=>ingest(c,image,String(data.get('retry')),target,{spec}))
 }
 const active = `SELECT DISTINCT file_id FROM release_files JOIN activations USING(release_id) JOIN active_release USING(generation)`;
 const versions = `SELECT f.*,row_number() OVER(PARTITION BY media_id ORDER BY created_at,id)::int AS n FROM file_access f`;

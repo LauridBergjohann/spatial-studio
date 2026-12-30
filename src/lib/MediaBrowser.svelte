@@ -310,7 +310,7 @@
     type="file"
     hidden
     bind:this={input}
-    accept="image/png,image/webp,image/jpeg"
+    accept={pick?'image/png,image/webp,image/jpeg':'image/png,image/webp,image/jpeg,.pdf'}
     aria-label="Datei hochladen"
     onchange={() => send(input)}
   />
@@ -318,7 +318,7 @@
     type="file"
     hidden
     bind:this={repeat}
-    accept="image/png,image/webp,image/jpeg"
+    accept={pick?'image/png,image/webp,image/jpeg':'image/png,image/webp,image/jpeg,.pdf'}
     aria-label="Neue Dateiversion"
     onchange={() => send(repeat, true)}
   />
@@ -328,6 +328,7 @@
       {#if pick}<span class="sub">{field} · {lang.toUpperCase()}</span>{/if}
     </div>
     <div class="inline">
+      {#if !pick}<a class="button resources" href="/medien/freigaben">Freigaben</a>{/if}
       {#if progress >= 0}<progress value={progress} max="100" aria-label="Hochladen"></progress>{/if}
       <button class="primary" disabled={busy} onclick={() => input.click()}>
         <Upload size={16} /> Hochladen
@@ -381,7 +382,7 @@
       </div>
       {#if !pick}<label>
           Medientyp<select bind:value={mime} onchange={() => queueMicrotask(changed)}>
-            <option value="">Alle Typen</option><option value="image">Bilder</option><option
+            <option value="">Alle Typen</option><option value="application/pdf">PDF</option><option value="image">Bilder</option><option
               value="image/webp"
             >
               WebP
@@ -518,6 +519,9 @@
           <h2>{meta.title[locale] || detail.name}</h2>
           <button class="icon mobile" aria-label="Zurück zu Medien" onclick={leave}><X /></button>
         </div>
+        {#if version.spec}<small>{version.spec.pages?version.spec.pages+' Seiten · ':''}{version.spec.size?Math.ceil(version.spec.size/1024)+' KiB':''}</small>{/if}
+        {#if version.recipe}<small>Seite {version.recipe.page} · {version.recipe.engine} · {version.recipe.max}px</small>{/if}
+        {#if !pick&&version.mime==='application/pdf'}<a class="button" href={'/medien/freigaben?file='+version.id}>Vorschauseiten auswählen</a>{/if}
         <div class="inspectphoto photo">{@render thumb(version.id, version.mime, version.allowed)}</div>
         <div class="between">
           <small>

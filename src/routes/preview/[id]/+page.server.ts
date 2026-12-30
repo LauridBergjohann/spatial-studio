@@ -9,6 +9,7 @@ export const load: PageServerLoad = ({ params }) =>
       id: params.id,
       base: r.base,
       differences: r.differences,
+      resources:r.outputs.filter(p=>p.locale==='de'&&p.payload.profile&&p.payload.profile!=='timeline').map(p=>p.payload),
       posts: r.outputs.filter((p) => p.article_date).map((p) => p.payload)
     };
   });

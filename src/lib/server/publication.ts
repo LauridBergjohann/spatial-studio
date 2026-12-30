@@ -1,3 +1,4 @@
+import {verifyResource} from './profiles.ts'
 import { isDeepStrictEqual } from 'node:util';
 import { ContentError, mediaPattern, type Draft, type Fields } from '../content.ts';
 import {
@@ -142,6 +143,7 @@ async function integrity(c: Client, id: string) {
       [id]
     )
   ).rows;
+  if(library)for(const m of (await c.query("SELECT r.snapshot FROM release_members m JOIN core_revisions r ON m.revision_id=r.id WHERE m.release_id=$1 AND m.kind='resource' AND r.snapshot ? 'profile'",[id])).rows)verifyResource(m.snapshot,rows)
   for (const a of rows) {
     requireValue(!a.blocked_at && a.allowed !== false, 'Datei gesperrt: ' + a.id);
     try {
