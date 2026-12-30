@@ -286,7 +286,9 @@ try {
   const v2 = await release(await update(desk, pose(9)));
   assert.deepEqual(await get(v1, workshop), await get(v2, workshop));
   assert.notDeepEqual(await get(v1, deskPage), await get(v2, deskPage));
-  const partial = await update(res, { files: {}, group: 'v2' });
+  const unknown = await update(res, { ...res.draft, profile: 'unsupported' });
+  await fail(include([unknown]), /van · profile/);
+  const partial = await update(unknown, { files: {}, group: 'v2' });
   await fail(include([partial]), /inspection/);
   const v3 = await release(await update(partial, await resource('v2')));
   for (const p of [deskPage, workshop]) assert.notDeepEqual(await get(v3, p), await get(v2, p));

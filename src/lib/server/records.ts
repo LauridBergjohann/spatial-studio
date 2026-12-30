@@ -242,13 +242,15 @@ export const formats = {
     title: pair
   }),
   menu: z.object({ items: z.array(z.object({ href: internal, label: pair.optional() })) }),
-  resource: z.union([
+  resource: z.discriminatedUnion('profile', [
     z.looseObject({
       profile: z.enum(['document', 'timeline', 'video', 'external', 'environment', 'model']),
       name: z.string().min(1),
       files: z.record(z.string(), fileRef)
     }),
     z.object({
+      // Packages created in 0.4b predate profiles. Keep their precise role diagnostics.
+      profile: z.undefined().optional(),
       group: z.string().min(1),
       files: z.strictObject({
         low: fileRef,
