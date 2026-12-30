@@ -1,6 +1,8 @@
-# Spatial Studio 0.3
+# Spatial Studio 0.4b
 
-[Modellprüfung 0.4a mit Diagrammen, Beispielen und Migrationsplan](docs/0.4/README.md) · Die ausführbare Anwendung ist weiterhin Version 0.3.
+[Abnahmetests](docs/0.4/Abnahme.md) · [Datenmodell und API](docs/0.4/Kern-0.4b.md) · [Übernahme und Rückkehr](docs/0.4/Wechsel.md) · [Plan](docs/0.4/Spatial-Studio-Entwicklungsplan-0.4b.md)
+
+**Bestehende Installation** · Mit der passenden lokalen Konfiguration genügen `docker compose up -d --wait` und `npm start`. In der getrennten Website-Kopie `npm run preview:blog` ausführen. Für einen 0.3-Bestand zuerst die Übernahmeanleitung lesen. Keine weitere Owner-Einrichtung und kein erneuter Quellenimport.
 
 Lokale Blogredaktion für Deutsch und Englisch mit SvelteKit, Better Auth, Page Sections 0.14 und PostgreSQL 18. Eine Freigabe aktualisiert beide Sprachen und die Medien gemeinsam. Die lokale Website-Kopie zeigt neue Freigaben nach einem normalen Neuladen. Es gibt keine Verbindung zur produktiven Website.
 
@@ -14,21 +16,32 @@ Node 24, npm und Docker Desktop mit Linux-Containern verwenden. Die Befehle im S
 npm ci
 npm run setup
 docker compose up -d --wait
+# Mit Website-Kopie zuerst den Schritt "Katalog" unten ausführen.
 npm run migrate
 npm run owner
 ```
 
-`setup` erzeugt einmalig eine private `.env` mit zufälligen, voneinander unabhängigen Schlüsseln. Die Datei zusammen mit den lokalen Daten aufbewahren. `migrate` spielt die nummerierten SQL-Dateien aus `migrations/` in einer Transaktion ein. Der PostgreSQL-Port ist ausschließlich über `127.0.0.1:5481` erreichbar.
+`setup` erzeugt einmalig eine private `.env` mit zufälligen, voneinander unabhängigen Schlüsseln. Die Datei zusammen mit den lokalen Daten aufbewahren. `migrate` spielt die nummerierten SQL-Dateien aus `migrations/` in einer Transaktion ein. Der PostgreSQL-Port ist ausschließlich über `127.0.0.1:5482` erreichbar.
 
 Bei `owner` eine lokale E-Mail-Adresse und zweimal ein Passwort mit 12 bis 128 Zeichen eingeben. Die Eingabe des Passworts bleibt unsichtbar. Es wird keine E-Mail verschickt. Es gibt genau ein Konto. Die Einrichtung ist nur im Terminal möglich.
 
 ### Inhalte auswählen
 
+#### Katalog
+
+Nur für eine **neue** Installation mit Website-Kopie vor dem ersten `npm run migrate` den Katalog erzeugen und im gleichen Terminal bereitstellen. Bereits migrierte Bestände überspringen diesen Abschnitt.
+
+```powershell
+New-Item -ItemType Directory -Force .local
+npm run catalog -- ../bergjohann-com-studio-test .local/catalog.json
+$env:STUDIO_CATALOG = (Resolve-Path .local/catalog.json).Path
+```
+
 Für den vollständigen Blogbestand zuerst die Quelle und den Plan prüfen. `--dry-run` ist schreibfrei. Nur `--apply` übernimmt neue Dokumente und gibt bereits veröffentlichte, zum Stichtag sichtbare Artikel lokal frei.
 
 ```powershell
-npm run import:blog -- --dry-run ../bergjohann-com
-npm run import:blog -- --apply ../bergjohann-com
+npm run import:blog -- --dry-run ../bergjohann-com-studio-test
+npm run import:blog -- --apply ../bergjohann-com-studio-test
 ```
 
 Der optionale letzte Parameter ist ein ISO-Zeitpunkt mit Zeitzone. Ohne Angabe gilt der Startzeitpunkt. Entwürfe und zukünftige Artikel bleiben privat. Ein späterer Lauf kann unveränderte, inzwischen fällige Importe freigeben. Änderungen in Studio werden erhalten. Ein Konflikt bleibt zur redaktionellen Entscheidung stehen. Fehlerhafte Dokumente werden ausgelassen und führen zu Exitcode 1. Korrigierte Dateien können erneut importiert werden.
@@ -36,7 +49,7 @@ Der optionale letzte Parameter ist ein ISO-Zeitpunkt mit Zeitzone. Ohne Angabe g
 Für **nur einen Entwurf** gibt es weiterhin den Einzelimport.
 
 ```powershell
-npm run import:example -- ../bergjohann-com
+npm run import:example -- ../bergjohann-com-studio-test
 ```
 
 Der Import liest ausschließlich `blog-relaunch.json` und die Dateien `day.webp` und `night.webp`. Alle Verwendungen desselben Bildes teilen sich eine Medien-ID. Das Beitragsdatum bleibt im ursprünglichen Format erhalten. Der einmalige Import erzeugt einen Entwurf. Bei vorhandener ID bleibt der Stand in Studio unverändert. Danach ist das Quellprojekt entbehrlich.
@@ -62,7 +75,7 @@ npm start
 4. Über **JSON** bearbeitest du die ausgewählte Section mit beiden Sprachen. **Zurücksetzen** verwirft den Puffer. **JSON exportieren** lädt den aktuellen Entwurf einschließlich der privaten Bildreferenzen herunter. Die Bilddateien sind separat zu sichern.
 5. Prüfe in einem zweiten Terminal mit `npm run client -- de`, dass der Entwurf fehlt. **Lokal veröffentlichen** prüft und speichert mit einem Klick den aktuell angezeigten Stand. Rufe dieselbe Abfrage sofort wieder auf. Weitere gespeicherte Änderungen sind erst nach der nächsten Freigabe sichtbar.
 
-Zum Beenden im Serverterminal Strg+C drücken. `docker compose stop` stoppt die Datenbank. Das Volume bleibt erhalten. Für eine vollständige Sicherung gehören das Datenbank-Volume, `.local/studio/` und die private Konfiguration zusammen.
+Zum Beenden im Serverterminal Strg+C drücken. `docker compose stop` stoppt die Datenbank. Das Volume bleibt erhalten. Für eine vollständige Sicherung gehören das Datenbank-Volume, `.local/studio-04b/` und die private Konfiguration zusammen.
 
 ## Content Delivery API v1
 
@@ -125,7 +138,7 @@ Fehler liefern JSON mit `error`. Fehlende oder falsche Schlüssel ergeben 401, f
 
 - Die Formulare unterstützen `richText`, `image`, `mediaText` und `comparison`. Über **Weitere per JSON** lassen sich auch `heading`, `panel`, `code` und `hero` ohne Video verwenden. Verschachtelte Sprachpaare werden vor der Paketvalidierung aufgelöst. Erweiterungsfelder bleiben im Entwurf und in den Revisionen. Für die Auslieferung gilt eine Positivliste.
 - Private Bilder sind über `/private/<uuid>` nur mit Sitzung lesbar. Unterstützt werden einzelne JPEG-, PNG- und WebP-Bilder bis 12 MiB, 32 Megapixel und 8192 Pixel pro Seite. Sharp decodiert und orientiert die Bilder und speichert sie ohne Originalmetadaten neu. Die Bilddateien können sich daher vom Original unterscheiden.
-- Jede Ersetzung bekommt eine neue ID. Eine Freigabe prüft die gespeicherten Dateien einschließlich Prüfsumme, legt eine unveränderliche Revision an und schaltet Sprachfassungen sowie Bildversionen in einer Transaktion frei. Bereits freigegebene Bild-URLs bleiben gültig. Es gibt keine automatische Bereinigung oder Rücknahme in 0.3.
+- Jede Ersetzung bekommt eine neue ID. Eine Freigabe prüft die gespeicherten Dateien einschließlich Prüfsumme, legt eine unveränderliche Revision an und schaltet Sprachfassungen sowie Bildversionen in einer Transaktion frei. Bereits freigegebene Bild-URLs bleiben gültig. Rücknahmen und Rücksprünge erfolgen über den Freigabebefehl.
 - Die Anwendung ist ausschließlich für den lokalen Einzelplatzbetrieb vorgesehen. Der Leseschlüssel gewährt keinen Redaktionszugang. Better Auth verwendet serverseitige Sitzungen. Öffentliche Auth-Endpunkte sind nicht eingebunden.
 
 ## Prüfen
@@ -135,11 +148,13 @@ Docker starten, `npm run setup` und `docker compose up -d --wait` ausführen. Fa
 ```powershell
 npm run check
 npm run build
+npm run test:core
+npm run test:upgrade
 npm test
 npm test -- ../bergjohann-com-studio-test
 ```
 
-Die letzte Zeile ist optional. Jeder Lauf erstellt eine eigene Datenbank, Leserolle, Medienablage, Zufallszugänge und einen Server auf `127.0.0.1:5182`. Die Tests prüfen unter anderem Doppelimport, Zugriffsschutz, Freigabe über Chromium, den externen HTTP-Client, Dateiausfall, konkurrierende Änderungen, alle vier Editoren, JSON und einen Serverneustart. Die isolierten Daten werden nach dem Test entfernt. Screenshots bleiben lokal unter `.local/test/`.
+Die letzte Zeile ist optional. Jeder Lauf erstellt eine eigene Datenbank, Leserolle, Medienablage, Zufallszugänge und einen Server an einem eigenen lokalen Port. Die Tests prüfen unter anderem Doppelimport, Zugriffsschutz, Freigabe über Chromium, den externen HTTP-Client, Dateiausfall, konkurrierende Änderungen, alle vier Editoren, JSON und einen Serverneustart. Die isolierten Daten werden nach dem Test entfernt. Screenshots bleiben lokal unter `.local/test/`.
 
 ## Spätere Optionen
 
