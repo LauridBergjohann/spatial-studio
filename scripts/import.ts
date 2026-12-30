@@ -1,3 +1,4 @@
+import { saveBlog } from '../src/lib/server/publication.ts';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -81,6 +82,7 @@ try {
     if (draft.id !== id) throw new Error('Unerwartete Beitrags-ID');
     for (const lang of locales) resolvePost(draft, lang);
     await client.query('INSERT INTO documents (id,draft) VALUES ($1,$2)', [id, draft]);
+    await saveBlog(client, draft, 1);
     console.log(id + ' als Entwurf importiert · ' + draft.sections.length + ' Sections · 2 Bilder');
   });
 } finally {

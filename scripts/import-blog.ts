@@ -2,7 +2,7 @@ import { realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { db, database, checkConfig, transaction } from '../src/lib/server/db.ts';
 import { persistImage, type Stored } from '../src/lib/server/media.ts';
-import { publish } from '../src/lib/server/publication.ts';
+import { publish, saveBlog } from '../src/lib/server/publication.ts';
 import { ContentError, type Draft } from '../src/lib/content.ts';
 import { source, requireValid, type Candidate } from './source.ts';
 
@@ -191,6 +191,7 @@ async function run() {
             await client.query('INSERT INTO blog_imports VALUES($1,$2)', [draft.id, digest]);
           }
           if (plan.action === 'veröffentlichen') await publish(client, draft, 1);
+          else await saveBlog(client, draft, 1);
         });
         console.log(draft.id, plan.action, 'OK');
       } catch (e) {

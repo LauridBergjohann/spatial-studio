@@ -39,6 +39,10 @@ async function restart() {
 }
 async function runTests() {
   await mkdir('.local/test', { recursive: true });
+  if (process.argv[2]) {
+    process.env.STUDIO_CATALOG = '.local/test/' + name + '.json';
+    run('scripts/catalog.ts', '../bergjohann-com-studio-test', process.env.STUDIO_CATALOG);
+  }
   run('scripts/migrate.ts');
   await provision(email, password);
   if (process.argv[2] === '--migration') {

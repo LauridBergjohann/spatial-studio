@@ -1,10 +1,15 @@
 <script lang="ts">
   import { type Section, type Draft, type Locale, type Asset, type Fields } from './content.ts';
+  import Slug from './Slug.svelte';
   import Field from './Field.svelte';
   import Picture from './Picture.svelte';
   import Blocks from './Blocks.svelte';
   let {
     draft,
+    share,
+    taken,
+    site,
+    identity,
     section: s,
     lang,
     assets,
@@ -12,6 +17,10 @@
     uploading = $bindable()
   }: {
     draft: Draft;
+    share: string | null;
+    taken: string[];
+    site: string;
+    identity: string;
     section?: Section;
     lang: Locale;
     assets: Asset[];
@@ -29,9 +38,9 @@
   <Picture {image} {assets} {lang} {label} {dark} bind:uploading />
 {/snippet}
 {#if !s}
-  <Field obj={draft} field="title" label="Titel" {lang} rows={2} />
+  <Slug {draft} {lang} {share} {taken} {site} {identity} />
   <Field obj={draft} field="description" label="Beschreibung" {lang} rows={4} />
-  <Field obj={draft} field="slugs" label="Slug" {lang} />
+
   <label>
     Beitragsdatum mit Zeitzone<input
       bind:value={draft.publishedAt}

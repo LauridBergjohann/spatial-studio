@@ -22,6 +22,24 @@ export async function deliver(url: URL, slug?: string) {
       }))
     });
   }
+  if (url.searchParams.get('view') === 'page') {
+    const rows = (
+      await reader.query(
+        `SELECT CASE WHEN slug=$2 THEN post ELSE post-'sections' END AS body,image_mime FROM delivery_articles
+    WHERE locale=$1 AND article_date<=now() ORDER BY article_date DESC,post->>'id' COLLATE "C"`,
+        [locales[0], slug]
+      )
+    ).rows;
+    const page = rows.find((p) => p.body.slug === slug);
+    if (!page) return json({ error: 'not_found' }, { status: 404 });
+    return json({
+      article: { ...page.body, imageMime: page.image_mime },
+      posts: rows.map(({ body: { sections, ...fields }, image_mime }) => ({
+        ...fields,
+        imageMime: image_mime
+      }))
+    });
+  }
   const row = await reader.query(
     'SELECT post,image_mime FROM delivery_posts WHERE locale=$1 AND slug=$2 AND article_date <= now()',
     [locales[0], slug]

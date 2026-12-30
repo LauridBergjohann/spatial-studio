@@ -1,8 +1,16 @@
 import { db, transaction } from './db.ts';
-import { publish } from './publication.ts';
+import { activate, prepare, saveBlog } from './publication.ts';
+import { identity, canonicalLinks, draftLookup } from './records.ts';
+import { blogPaths } from '../routes.ts';
 import { blank, ContentError, parseDraft, type Draft, type Asset } from '../content.ts';
 
-type DocumentRow = { draft: Draft; version: number; released_version: number | null; updated_at: Date };
+type DocumentRow = {
+  draft: Draft;
+  version: number;
+  released_version: number | null;
+  updated_at: Date;
+  share: string | null;
+};
 export async function list() {
   return (
     await db.query<{
@@ -20,36 +28,83 @@ export async function list() {
 }
 export async function create() {
   const draft = blank();
-  await db.query('INSERT INTO documents(id,draft) VALUES($1,$2)', [draft.id, draft]);
-  return draft.id;
+  return transaction(async (c) => {
+    await c.query('INSERT INTO documents(id,draft) VALUES($1,$2)', [draft.id, draft]);
+    await identity(c, 'post', draft.id, draft);
+    return draft.id;
+  });
+}
+async function address(key: string, client: Pick<typeof db, 'query'> | import('pg').PoolClient) {
+  const r = await client.query(
+    `SELECT '/go/'||path share FROM route_claims r JOIN content_items i ON i.id=r.document_id WHERE i.origin='post' AND i.source_key=$1 AND namespace='go'`,
+    [key]
+  );
+  return r.rows[0]?.share ?? null;
 }
 export async function loadDocument(id: string) {
   const document = (await db.query<DocumentRow>('SELECT * FROM documents WHERE id=$1', [id])).rows[0];
   const assets = (
-    await db.query<Asset>('SELECT id,name,width,height,mime FROM assets ORDER BY created_at DESC')
+    await db.query<Asset>(
+      'SELECT id,name,width,height,mime FROM assets WHERE blocked_at IS NULL ORDER BY created_at DESC'
+    )
   ).rows;
-  return { document, assets };
+  const taken = (
+    await db.query(
+      `SELECT namespace, path FROM route_claims JOIN content_items i ON i.id=document_id WHERE namespace IN ('de','en') AND source_key<>$1 AND path LIKE 'blog/%'`,
+      [id]
+    )
+  ).rows;
+  if (document) document.share = await address(id, db);
+  const identity =
+    (await db.query("SELECT id FROM content_items WHERE origin='post' AND source_key=$1", [id])).rows[0]
+      ?.id ?? '';
+  return {
+    document,
+    assets,
+    identity,
+    taken: taken.map((t) => t.namespace + '/' + t.path),
+    site: process.env.WEBSITE_ORIGIN ?? 'http://127.0.0.1:5183'
+  };
 }
-export function save(id: string, data: FormData, release: boolean) {
+export function save(id: string, data: FormData, release: boolean | 'check') {
   const raw = data.get('draft');
   if (typeof raw !== 'string' || raw.length > 1_000_000)
     throw new ContentError('Entwurf fehlt oder ist zu groß.');
   const draft = parseDraft(JSON.parse(raw));
   if (draft.id !== id) throw new ContentError('Falsche Beitrags-ID.');
-  return transaction(async (client) => {
-    const row = (
-      await client.query<{ version: number; released_version: number | null }>(
-        `
-      UPDATE documents SET draft=$3,version=version+1,updated_at=now()
-      WHERE id=$1 AND version=$2 RETURNING version,released_version`,
-        [id, Number(data.get('version')), draft]
-      )
+  return transaction(async (c) => {
+    const current = (
+      await c.query('SELECT * FROM documents WHERE id=$1 AND version=$2 FOR UPDATE', [
+        id,
+        Number(data.get('version'))
+      ])
     ).rows[0];
-    if (!row)
+    if (!current)
       throw new ContentError(
         'Dieser Beitrag wurde inzwischen geändert. Änderungen exportieren und Seite neu laden.'
       );
-    if (release) await publish(client, draft, row.version);
-    return { version: row.version, released: release ? row.version : row.released_version };
+    const published = await address(id, c);
+    blogPaths(draft, !!published, current.draft.slugs);
+    const item = await identity(c, 'post', id, current.draft, current.version);
+    const value = canonicalLinks(draft, item.id, await draftLookup(c)) as Draft;
+    const row = (
+      await c.query(
+        'UPDATE documents SET draft=$2,version=version+1,updated_at=now() WHERE id=$1 RETURNING version,released_version',
+        [id, value]
+      )
+    ).rows[0];
+    const changed = await saveBlog(c, value, row.version);
+    let candidate: string | undefined;
+    if (release) {
+      candidate = await prepare(c, [{ id: changed.id, version: row.version }]);
+      if (release === true) await activate(c, candidate);
+    }
+    return {
+      version: row.version,
+      released: release === true ? row.version : row.released_version,
+      share: await address(id, c),
+      candidate: release === 'check' ? candidate : undefined,
+      draft: value
+    };
   });
 }

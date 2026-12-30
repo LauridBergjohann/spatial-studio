@@ -1,6 +1,6 @@
 {
   "name": "spatial-studio",
-  "version": "0.3.0",
+  "version": "0.4.0-b.1",
   "private": true,
   "type": "module",
   "engines": {
@@ -12,6 +12,9 @@
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "start": "node --env-file=.env scripts/serve.ts",
     "setup": "node scripts/setup.ts",
+    "release": "node --env-file=.env scripts/release.ts",
+    "catalog": "node scripts/catalog.ts",
+    "transfer": "node --env-file=.env scripts/transfer.ts",
     "migrate": "node --env-file=.env scripts/migrate.ts",
     "owner": "node --env-file=.env scripts/owner.ts",
     "import:blog": "node --env-file=.env scripts/import-blog.ts",
@@ -19,7 +22,8 @@
     "client": "node --env-file=.env scripts/client.ts",
     "test": "node scripts/isolated.ts test",
     "verify:blog": "node tests/verify.ts",
-    "test:core":"node scripts/isolated.ts core",
+    "test:rehearsal": "node tests/rehearsal.ts",
+    "test:core": "node scripts/isolated.ts core",
     "test:migration": "node scripts/isolated.ts test --migration",
     "test:integration": "node scripts/isolated.ts test --integration",
     "connect:website": "node --env-file=.env scripts/connect.ts",

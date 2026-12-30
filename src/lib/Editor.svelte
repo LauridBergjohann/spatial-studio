@@ -46,7 +46,10 @@
     initial
   }: {
     initial: {
-      document: { draft: Draft; version: number; released_version: number | null };
+      site: string;
+      taken: string[];
+      identity: string;
+      document: { share: string | null; draft: Draft; version: number; released_version: number | null };
       assets: Asset[];
     };
   } = $props();
@@ -54,6 +57,7 @@
   let draft = $state(structuredClone(start.document.draft));
   let assets = $state(structuredClone(start.assets));
   let version = $state(start.document.version);
+  let share = $state(start.document.share);
   let released = $state(start.document.released_version);
   let saved = $state(JSON.stringify(start.document.draft));
   let lang = $state<Locale>('de');
@@ -183,7 +187,7 @@
     move(draft.sections, index, index + delta);
     tick().then(() => showSelection());
   }
-  async function persist(release = false) {
+  async function persist(release: boolean | 'check' = false) {
     problem = '';
     message = '';
     if (!applyJson() || blocked) return;
@@ -196,13 +200,22 @@
     body.set('version', String(version));
     busy = true;
     try {
-      const result = await action<{ version: number; released: number | null }>(
-        release ? 'publish' : 'save',
-        body
-      );
+      const result = await action<{
+        version: number;
+        released: number | null;
+        share: string | null;
+        candidate?: string;
+        draft: Draft;
+      }>(release === 'check' ? 'check' : release ? 'publish' : 'save', body);
       version = result.version;
       released = result.released;
-      saved = snapshot;
+      share = result.share;
+      if (JSON.stringify(draft) === snapshot) draft = result.draft;
+      saved = JSON.stringify(result.draft);
+      if (result.candidate) {
+        window.location.assign('/preview/' + result.candidate);
+        return;
+      }
       message = release ? 'Lokal veröffentlicht' : 'Entwurf gespeichert';
       setTimeout(() => (message = ''), 3300);
     } catch (e) {
@@ -305,6 +318,7 @@
           Vorschau
         </span>{/if}
     </button>
+    <button class="link" disabled={blocked} onclick={() => persist('check')}>Prüfen</button>
     <button class="primary" disabled={blocked} onclick={() => persist(true)}>
       Lokal veröffentlichen
     </button>
@@ -510,6 +524,10 @@
             </button>
           {:else}
             {#key selected}<Properties
+                {share}
+                site={start.site}
+                taken={start.taken}
+                identity={start.identity}
                 {draft}
                 {section}
                 {lang}

@@ -1,124 +1,413 @@
 import { isDeepStrictEqual } from 'node:util';
-import { searchBody } from './search-body.ts';
-import { extractSectionText } from '@page-sections/core';
-import type { PoolClient } from 'pg';
+import { ContentError, locales, type Draft, type Fields } from '../content.ts';
 import {
-  ContentError,
-  locales,
-  resolvePost,
-  mediaPattern,
-  type Draft,
-  type Fields
-} from '../content.ts';
-import { bytes, type Stored } from './media.ts';
+  canonicalLinks,
+  change,
+  digest,
+  draftLookup,
+  freeze,
+  identity,
+  indexRefs,
+  lookup,
+  requireValue,
+  syncBlog,
+  type Client,
+  type Item
+} from './records.ts';
+import { bytes } from './media.ts';
+import { collect, project } from './projection.ts';
+import type { AssetRow } from './posts.ts';
+import type { Address } from '../routes.ts';
 
-// Unknown fields survive in the draft and revision only.
-const publicKeys = new Set(
-  'id type title headline eyebrow introduction introductionContent reading headingLevel headingSize headingAlign background color size layout spacing divider variant body format blocks items ordered name lines actions tone label href quantity description text image src srcDark alt width height aspect objectPosition objectFit sizes imageSide media kind content mediaSide mediaWidth align bleed comparison a b unavailable mode position caption code language filename lineNumbers highlightLines wrap textBackground composition'.split(
-    ' '
-  )
-);
-function project(obj: any): any {
-  if (Array.isArray(obj)) return obj.map(project);
-  if (!obj || typeof obj !== 'object') return obj;
-  return Object.fromEntries(
-    Object.entries(obj)
-      .filter(([k]) => publicKeys.has(k))
-      .map(([k, v]) => [k, project(v)])
-  );
+const resolver = 'studio-blog/4';
+export type Selection = { id: string; version: number; remove?: boolean; revision?: string };
+export type Options = { history?: Address[]; initial?: boolean; key?: () => string; interrupt?: string };
+export const state = async (c: Client) =>
+  (await c.query('SELECT generation,release_id FROM active_release JOIN activations USING(generation)'))
+    .rows[0] ?? { generation: '0', release_id: null };
+const all = async (c: Client): Promise<Item[]> =>
+  (await c.query('SELECT * FROM content_items ORDER BY id')).rows;
+const files = async (c: Client): Promise<Map<string, AssetRow>> =>
+  new Map((await c.query('SELECT * FROM assets')).rows.map((x) => [x.id, x]));
+const prior = async (c: Client): Promise<Address[]> =>
+  (await c.query('SELECT * FROM route_claims')).rows;
+export const members = async (c: Client, release: string | null): Promise<Item[]> =>
+  (
+    await c.query(
+      `SELECT d.*,r.version,r.snapshot draft,r.format,r.id revision_id
+ FROM release_members m JOIN core_revisions r ON r.id=m.revision_id JOIN content_items d ON d.id=m.document_id WHERE release_id=$1`,
+      [release]
+    )
+  ).rows;
+export async function registerFiles(c: Client, seeds?: Record<string, { id: string; hash: string }>) {
+  const rows = (await c.query('SELECT * FROM assets WHERE media_id IS NULL ORDER BY id FOR UPDATE'))
+    .rows;
+  for (const a of rows) {
+    const medium = await identity(
+      c,
+      'media',
+      a.id,
+      { fileId: a.id, name: a.name, hash: a.digest },
+      1,
+      2,
+      'media',
+      seeds?.['media:' + a.id]
+    );
+    await freeze(c, medium);
+    await c.query('UPDATE assets SET media_id=$1 WHERE id=$2', [medium.id, a.id]);
+  }
+}
+export async function reindex(c: Client, only?: Item) {
+  const items = await all(c),
+    assets = await files(c),
+    refs = await draftLookup(c);
+  const update = async (source: Item) => {
+    const result = collect(items, refs, assets, [source])[0];
+    await indexRefs(
+      c,
+      source,
+      result.read.flatMap((r) => r.edges)
+    );
+  };
+  if (only) return update(only);
+  for (const d of items) await update(d);
+  const revisions = (
+    await c.query(
+      'SELECT d.*,r.id revision_id,r.version,r.snapshot draft,r.format FROM content_items d JOIN core_revisions r ON r.document_id=d.id'
+    )
+  ).rows;
+  for (const r of revisions) await update(r);
+}
+export async function saveBlog(c: Client, draft: Draft, version: number) {
+  await registerFiles(c);
+  const item = await syncBlog(c, draft, version);
+  await reindex(c, item);
+  return item;
 }
 
-export async function publish(client: PoolClient, draft: Draft, version: number) {
-  const checked = new Map<string, Stored>();
-  async function prepare(obj: Fields, path: string) {
-    for (const [key, value] of Object.entries(obj)) {
-      if (value && typeof value === 'object') await prepare(value, path + '.' + key);
-      if (key !== 'src' && key !== 'srcDark') continue;
-      const id = mediaPattern.exec(value)?.[1];
-      if (!id) throw new ContentError(path + ' · Ungültiges Bild');
-      let asset = checked.get(id);
-      if (!asset) {
-        asset = (await client.query<Stored>('SELECT * FROM assets WHERE id=$1', [id])).rows[0];
-        if (!asset) throw new ContentError(path + ' · Unbekanntes Bild');
-        try {
-          await bytes(asset);
-        } catch {
-          throw new ContentError(path + ' · Datei fehlt oder ist beschädigt. Bitte Bild ersetzen.');
-        }
-        checked.set(id, asset);
-      }
-      if (key === 'src') {
-        obj.width = asset.width;
-        obj.height = asset.height;
-      }
-      obj[key] = process.env.ORIGIN + '/media/' + id;
+function catalogHash(items: Item[]) {
+  return digest(
+    items
+      .filter((x) => x.kind === 'catalog')
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map((x) => x.draft)
+  );
+}
+async function integrity(c: Client, id: string) {
+  const rows = (
+    await c.query(
+      'SELECT DISTINCT a.* FROM release_files f JOIN assets a ON a.id=f.file_id WHERE release_id=$1',
+      [id]
+    )
+  ).rows;
+  for (const a of rows) {
+    requireValue(!a.blocked_at, 'Datei gesperrt: ' + a.id);
+    try {
+      await bytes(a);
+    } catch {
+      throw new ContentError('Datei fehlt oder ist beschädigt: ' + a.id);
     }
   }
-  const posts = locales.map((lang) => {
-    const post = resolvePost(draft, lang);
-    const words =
-      extractSectionText(post.sections, { code: true }).match(/[\p{L}\p{N}]+(?:[.’'-][\p{L}\p{N}]+)*/gu)
-        ?.length ?? 0;
-    return {
-      ...post,
-      minutes: Math.max(1, Math.ceil(words / 200)),
-      slugs: { de: draft.slugs.de, en: draft.slugs.en }
-    };
-  });
-  for (const post of posts) {
-    post.image = project(post.image);
-    post.sections = project(post.sections);
-    await prepare(post.image, post.locale + '.image');
-    await prepare(post.sections, post.locale + '.sections');
+}
+export async function prepare(c: Client, selection: Selection[], options: Options = {}) {
+  const active = await state(c);
+  requireValue(!options.initial || !active.release_id, 'Übernahme bereits aktiv');
+  const items = await all(c);
+  const chosen = new Map((await members(c, active.release_id)).map((x) => [x.id, x]));
+  requireValue(new Set(selection.map((s) => s.id)).size === selection.length, 'Doppelte Auswahl');
+  for (const s of selection) {
+    const d = items.find((x) => x.id === s.id);
+    requireValue(d && d.version === s.version, 'Veralteter Entwurf ' + s.id);
+    if (s.remove) {
+      chosen.delete(s.id);
+      continue;
+    }
+    if (s.revision) {
+      requireValue(options.initial, 'Historische Revision nur bei Übernahme');
+      const r = (
+        await c.query('SELECT * FROM core_revisions WHERE document_id=$1 AND id=$2', [s.id, s.revision])
+      ).rows[0];
+      requireValue(r, 'Falsche Revision');
+      chosen.set(s.id, {
+        ...d,
+        version: r.version,
+        draft: r.snapshot,
+        format: r.format,
+        revision_id: r.id
+      });
+    } else chosen.set(s.id, await freeze(c, d));
   }
-  if (Date.parse(draft.publishedAt) > Date.now())
-    throw new ContentError('Beitragsdatum liegt in der Zukunft.');
-  const previous = (
-    await client.query('SELECT post FROM published_documents WHERE document_id=$1', [draft.id])
-  ).rows.map((row) => row.post);
-  const changed = posts.some((post) => {
-    const old = previous.find((p) => p.locale === post.locale);
-    if (!old) return false;
-    const { updatedAt: _, ...fields } = old;
-    return !isDeepStrictEqual(fields, JSON.parse(JSON.stringify(post)));
+  const assets = await files(c);
+  // A concrete file reference is an explicit choice of that immutable version.
+  for (const d of [...chosen.values()]) {
+    if (d.kind === 'media') continue;
+    const encoded = JSON.stringify(d.draft);
+    for (const a of assets.values())
+      if (encoded.includes(a.id) && !chosen.has(a.media_id)) {
+        const m = items.find((x) => x.id === a.media_id);
+        requireValue(
+          m && m.version === 1 && !selection.some((s) => s.id === m.id && s.remove),
+          'Medienrevision bewusst auswählen'
+        );
+        chosen.set(m.id, await freeze(c, m));
+      }
+  }
+  const list = [...chosen.values()];
+  const { paths, outputs, claims, inspected } = project(
+    list,
+    await prior(c),
+    options.history ?? [],
+    assets,
+    options.key
+  );
+  const previous = (await c.query('SELECT * FROM published_documents')).rows;
+  for (const item of list.filter((x) => x.kind === 'post')) {
+    const pair = outputs.filter((o) => o.item === item);
+    const old = previous.filter((p) => p.document_id === item.source_key);
+    const compare = (p: Fields) => {
+      const { updatedAt, sharePath, ...fields } = p;
+      return JSON.parse(
+        JSON.stringify(fields).replace(/http:\/\/127\.0\.0\.1:\d+\/media\//g, '/media/')
+      );
+    };
+    const different = pair.some((o) => {
+      const before = old.find((p) => p.locale === o.locale);
+      return before && !isDeepStrictEqual(compare(before.post), compare(o.payload));
+    });
+    if (options.initial)
+      requireValue(!different && old.length === 2, 'Abweichende Projektion ' + item.source_key);
+    const sameRevision = old.length === 2 && old.every((p) => p.revision_id === item.revision_id);
+    const updatedAt =
+      different && !sameRevision
+        ? new Date().toISOString()
+        : old.length
+          ? old[0].post.updatedAt
+          : item.draft.updatedAt;
+    for (const o of pair) {
+      if (options.initial) {
+        const original = old.find((p) => p.locale === o.locale);
+        requireValue(
+          o.search === original.search_body &&
+            o.payload.slug === original.slug &&
+            Date.parse(o.date!) === original.article_date.getTime(),
+          'Abweichende Such- oder Zeitdaten ' + item.source_key
+        );
+      }
+      if (updatedAt) o.payload.updatedAt = updatedAt;
+    }
+  }
+  const id = (
+    await c.query(
+      'INSERT INTO releases(base_generation,selection,catalog_hash,resolver) VALUES($1,$2,$3,$4) RETURNING id',
+      [active.generation, JSON.stringify(selection), catalogHash(list), resolver]
+    )
+  ).rows[0].id as string;
+  // Bulk writes keep the number of queries independent of links, sections and languages.
+  const insert = async (
+    table: 'release_members' | 'release_outputs' | 'release_routes' | 'release_claims' | 'release_files',
+    rows: Fields[]
+  ) => {
+    if (rows.length)
+      await c.query(`INSERT INTO ${table} SELECT * FROM jsonb_populate_recordset(NULL::${table},$1)`, [
+        JSON.stringify(rows)
+      ]);
+  };
+  await insert(
+    'release_members',
+    list.map((x) => ({ release_id: id, document_id: x.id, kind: x.kind, revision_id: x.revision_id }))
+  );
+  if (options.interrupt === 'members') throw Error('interrupt: members');
+  const revisionIds = list.map((x) => x.revision_id);
+  // Concurrent candidates may reuse an immutable revision. Lock in deterministic order.
+  await c.query('SELECT id FROM core_revisions WHERE id=ANY($1) ORDER BY id FOR UPDATE', [revisionIds]);
+  await c.query('DELETE FROM content_refs WHERE revision_id=ANY($1)', [revisionIds]);
+  const refs = inspected.flatMap(({ item, read }) =>
+    read.flatMap((r) =>
+      r.edges.map((e) => ({
+        source_id: item.id,
+        source_version: item.version,
+        revision_id: item.revision_id,
+        locale: e.locale,
+        pointer: e.pointer,
+        role: e.role,
+        target_id: e.target,
+        anchor: e.anchor,
+        media_id: e.medium,
+        file_id: e.file
+      }))
+    )
+  );
+  if (refs.length)
+    await c.query(
+      'INSERT INTO content_refs SELECT * FROM jsonb_populate_recordset(NULL::content_refs,$1)',
+      [JSON.stringify(refs)]
+    );
+  const key = (o: (typeof outputs)[number]) => ({
+    release_id: id,
+    document_id: o.item.id,
+    locale: o.locale
   });
-  const updatedAt = changed
-    ? new Date().toISOString()
-    : previous.length
-      ? previous[0].updatedAt
-      : draft.updatedAt;
-  const revision = (
-    await client.query(
-      'INSERT INTO document_revisions (document_id,version,snapshot) VALUES ($1,$2,$3) RETURNING id',
-      [draft.id, version, draft]
+  await insert(
+    'release_outputs',
+    outputs.map((o) => ({
+      ...key(o),
+      payload: o.payload,
+      search_body: o.search,
+      article_date: o.date,
+      image_mime: o.mime
+    }))
+  );
+  await insert(
+    'release_routes',
+    outputs
+      .filter((o) => paths.has(o.item.id))
+      .map((o) => ({ ...key(o), path: paths.get(o.item.id)![o.locale] }))
+  );
+  await insert(
+    'release_files',
+    outputs.flatMap((o) =>
+      o.files.map((f) => ({
+        ...key(o),
+        pointer: f.pointer,
+        role: f.role,
+        media_id: f.medium,
+        file_id: f.file
+      }))
+    )
+  );
+  await insert(
+    'release_claims',
+    claims.map((a) => ({ ...a, release_id: id }))
+  );
+  await integrity(c, id);
+  await c.query(
+    'UPDATE releases SET digest=release_manifest(id),sealed_at=clock_timestamp() WHERE id=$1',
+    [id]
+  );
+  return id;
+}
+export async function preview(c: Client, id: string) {
+  const r = (
+    await c.query(
+      `SELECT * FROM releases WHERE id=$1 AND sealed_at>now()-interval '10 minutes' AND digest=release_manifest(id)`,
+      [id]
     )
   ).rows[0];
-  for (const post of posts) {
-    try {
-      await client.query(
-        `INSERT INTO published_documents (document_id,locale,slug,article_date,revision_id,post,search_body)
-        VALUES ($1,$2,$3,$4,$5,$6,$7)
-        ON CONFLICT (document_id,locale) DO UPDATE SET slug=excluded.slug,article_date=excluded.article_date,
-          revision_id=excluded.revision_id,post=excluded.post,search_body=excluded.search_body`,
-        [
-          post.id,
-          post.locale,
-          post.slug,
-          post.publishedAt,
-          revision.id,
-          { ...post, updatedAt },
-          searchBody(post.sections)
-        ]
-      );
-    } catch (error) {
-      if ((error as { code: string }).code === '23505')
-        throw new ContentError(post.locale.toUpperCase() + ' · Slug bereits vergeben.');
-      throw error;
+  requireValue(r, 'Vorschau abgelaufen');
+  const outputs = (
+    await c.query('SELECT * FROM release_outputs WHERE release_id=$1 ORDER BY document_id,locale', [id])
+  ).rows;
+  const differences = (
+    await c.query(
+      `WITH old AS (SELECT * FROM release_routes WHERE release_id=(SELECT release_id FROM activations WHERE generation=$2)),
+ proposed AS (SELECT * FROM release_routes WHERE release_id=$1)
+ SELECT document_id,locale,old.path AS before,proposed.path AS after,
+ (SELECT jsonb_agg(jsonb_build_object('source',f.source_id,'field',f.pointer)) FROM content_refs f JOIN release_members m ON f.revision_id=m.revision_id WHERE f.target_id=COALESCE(old.document_id,proposed.document_id) AND f.locale=COALESCE(old.locale,proposed.locale) AND m.release_id=$1) incoming
+ FROM old FULL JOIN proposed USING(document_id,locale) WHERE old.path IS DISTINCT FROM proposed.path`,
+      [id, r.base_generation]
+    )
+  ).rows;
+  return { outputs, differences, base: r.base_generation };
+}
+async function flip(c: Client, id: string, rollback?: string, interrupt = false) {
+  const r = (
+    await c.query('SELECT *,digest=release_manifest(id) verified FROM releases WHERE id=$1', [id])
+  ).rows[0];
+  requireValue(r?.verified && r.resolver === resolver, 'Release unvollständig oder inkompatibel');
+  requireValue(
+    catalogHash(await members(c, id)) === r.catalog_hash && catalogHash(await all(c)) === r.catalog_hash,
+    'Katalogstand prüfen'
+  );
+  if (rollback !== undefined)
+    requireValue(
+      (await c.query('SELECT 1 FROM activations WHERE release_id=$1', [id])).rowCount,
+      'Kein früheres Release'
+    );
+  await integrity(c, id);
+  await c.query('SELECT pg_advisory_xact_lock(40404)');
+  const active = await state(c);
+  requireValue(
+    active.generation === (rollback ?? r.base_generation),
+    'Veraltete Freigabe. Unterschiede prüfen und neu vorbereiten.'
+  );
+  if (rollback === undefined) {
+    for (const s of [...r.selection].sort((a, b) => a.id.localeCompare(b.id))) {
+      const d = (await c.query('SELECT * FROM content_items WHERE id=$1 FOR UPDATE', [s.id])).rows[0];
+      requireValue(d?.version === s.version, 'Entwurf inzwischen verändert');
+      if (d.kind === 'post')
+        requireValue(
+          (await c.query('SELECT version FROM documents WHERE id=$1 FOR UPDATE', [d.source_key])).rows[0]
+            ?.version === s.version,
+          'Blog inzwischen verändert'
+        );
     }
   }
-  await client.query(
-    'UPDATE assets SET released_at=now() WHERE id=ANY($1::uuid[]) AND released_at IS NULL',
-    [[...checked.keys()]]
+  const files = (
+    await c.query(
+      'SELECT * FROM assets WHERE id IN (SELECT file_id FROM release_files WHERE release_id=$1) ORDER BY id FOR UPDATE',
+      [id]
+    )
+  ).rows;
+  requireValue(
+    files.every((a) => !a.blocked_at),
+    'Dateisperre'
   );
-  await client.query('UPDATE documents SET released_version=$2 WHERE id=$1', [draft.id, version]);
+  const proposals = (await c.query('SELECT * FROM release_claims WHERE release_id=$1', [id])).rows;
+  const claims = await prior(c);
+  for (const a of proposals) {
+    const conflict = claims.find(
+      (b) =>
+        b.namespace === a.namespace &&
+        (b.path === a.path || (a.namespace === 'go' && a.document_id === b.document_id))
+    );
+    if (conflict)
+      requireValue(
+        conflict.path === a.path && conflict.document_id === a.document_id,
+        'Reservierung inzwischen geändert'
+      );
+  }
+  await c.query(
+    'INSERT INTO route_claims SELECT namespace,path,document_id FROM release_claims WHERE release_id=$1 ON CONFLICT(namespace,path) DO NOTHING',
+    [id]
+  );
+  await c.query(
+    'UPDATE assets SET released_at=clock_timestamp() WHERE released_at IS NULL AND id IN (SELECT file_id FROM release_files WHERE release_id=$1)',
+    [id]
+  );
+  // Legacy readers and imports see a compatibility projection of exactly this release.
+  await c.query('DELETE FROM published_documents');
+  await c.query(
+    `INSERT INTO published_documents(document_id,locale,slug,revision_id,article_date,post,search_body)
+ SELECT o.payload->>'id',o.locale,o.payload->>'slug',m.revision_id,o.article_date,o.payload-'sharePath',o.search_body
+ FROM release_outputs o JOIN release_members m USING(release_id,document_id) WHERE release_id=$1 AND kind='post'`,
+    [id]
+  );
+  await c.query(
+    `UPDATE documents d SET released_version=(SELECT r.version FROM release_members m JOIN core_revisions r ON r.id=m.revision_id
+ JOIN content_items i ON i.id=m.document_id WHERE m.release_id=$1 AND i.kind='post' AND i.source_key=d.id)`,
+    [id]
+  );
+  const generation = (BigInt(active.generation) + 1n).toString();
+  await c.query('INSERT INTO activations(generation,release_id,reason) VALUES($1,$2,$3)', [
+    generation,
+    id,
+    rollback !== undefined ? 'rollback' : 'publish'
+  ]);
+  await c.query(
+    'INSERT INTO active_release(generation) VALUES($1) ON CONFLICT(singleton) DO UPDATE SET generation=excluded.generation',
+    [generation]
+  );
+  if (interrupt) throw Error('interrupt: commit');
+  return generation;
+}
+export function activate(c: Client, id: string, interrupt = false) {
+  return flip(c, id, undefined, interrupt);
+}
+export function rollback(c: Client, id: string, expected: string) {
+  requireValue(/^\d+$/.test(expected), 'Generation fehlt');
+  return flip(c, id, expected);
+}
+export async function publish(c: Client, draft: Draft, version: number) {
+  const item = await saveBlog(c, draft, version);
+  return activate(c, await prepare(c, [{ id: item.id, version }]));
 }

@@ -4,11 +4,14 @@ import { realpathSync, existsSync, mkdirSync, lstatSync } from 'node:fs';
 const e = process.env;
 export const database = e.STUDIO_DATABASE ?? 'studio';
 export const readerRole = database + '_reader';
-export const dir = resolve(e.STUDIO_MEDIA_ROOT ?? resolve('.local', database));
+export const dir = resolve(
+  e.STUDIO_MEDIA_ROOT ?? resolve('.local', e.STUDIO_DB_PORT === '5482' ? 'studio-04b' : database)
+);
 const mode = e.STUDIO_INSTANCE,
   port = Number(e.STUDIO_DB_PORT);
 const test = /^studio_test_[a-f0-9]{12}$/.test(database);
 const base = resolve('.local', database);
+const workRoot = resolve('.local', port === 5482 ? 'studio-04b' : 'studio');
 function checkRoot() {
   let p = dir;
   while (!existsSync(p) && dirname(p) !== p) p = dirname(p);
@@ -37,7 +40,7 @@ export function checkConfig() {
   )
     throw Error('Widersprüchliche Testziele');
   if (mode !== 'local' && !/^\d+$/.test(e.STUDIO_SYSTEM_ID ?? '')) throw Error('Testcluster fehlt');
-  if (mode === 'local' && (e.PORT !== '5181' || ![5481, 5482].includes(port) || dir !== base))
+  if (mode === 'local' && (e.PORT !== '5181' || ![5481, 5482].includes(port) || dir !== workRoot))
     throw Error('Arbeitsziel prüfen');
   checkRoot();
 }

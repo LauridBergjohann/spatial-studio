@@ -1,6 +1,7 @@
 import { error, fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { loadDocument, save } from '#lib/server/editorial.js';
+import { registerFiles } from '#lib/server/publication.js';
 import { storeImage, limit } from '#lib/server/media.js';
 import { transaction } from '#lib/server/db.js';
 import { ContentError } from '#lib/content.js';
@@ -23,6 +24,7 @@ async function handle<T>(fn: () => Promise<T>) {
   }
 }
 export const actions = {
+  check: ({ request, params }) => handle(async () => save(params.id, await request.formData(), 'check')),
   save: ({ request, params }) => handle(async () => save(params.id, await request.formData(), false)),
   publish: ({ request, params }) => handle(async () => save(params.id, await request.formData(), true)),
   upload: ({ request }) =>
@@ -31,6 +33,10 @@ export const actions = {
       if (!(file instanceof File) || !file.size || file.size > limit)
         throw new ContentError('Bild bis 12 MiB auswählen.');
       const data = Buffer.from(await file.arrayBuffer());
-      return transaction((client) => storeImage(data, file.name, client, file.type));
+      return transaction(async (client) => {
+        const result = await storeImage(data, file.name, client, file.type);
+        await registerFiles(client);
+        return result;
+      });
     })
 } satisfies Actions;

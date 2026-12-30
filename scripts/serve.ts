@@ -8,7 +8,10 @@ createServer((req, res) => {
   // Reject API writes before Kit treats a bodyless request as a cross-site form.
   // This branch can only deny access. Reads and all form actions go through Kit.
   const method = req.method ?? 'GET';
-  if (!['GET', 'HEAD'].includes(method) && /^\/api\/v1\/posts(?:[/?]|$)/.test(req.url ?? '')) {
+  if (
+    !['GET', 'HEAD'].includes(method) &&
+    /^\/api\/v1\/(?:posts|resolve)(?:[/?]|$)/.test(req.url ?? '')
+  ) {
     const denial = deliveryAccess(req.headers.authorization, method)!;
     res.writeHead(denial.status, {
       ...denial.headers,

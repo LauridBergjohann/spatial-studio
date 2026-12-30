@@ -24,7 +24,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     if (!route || route.startsWith('/api/auth')) return new Response(null, { status: 404, headers });
     const owner = await session.api.getSession({ headers: request.headers });
     if (!owner)
-      return request.method !== 'GET' || route.startsWith('/private/')
+      return request.method !== 'GET' || (route.startsWith('/private/')||route.startsWith('/preview/'))
         ? new Response(null, { status: 401, headers })
         : new Response(null, { status: 303, headers: { ...headers, location: '/login' } });
   }

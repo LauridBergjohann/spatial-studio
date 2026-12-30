@@ -11,7 +11,11 @@ if (process.argv.includes('--rotate')) {
   writeFileSync(
     '.env',
     [
-      'HOST=127.0.0.1','STUDIO_INSTANCE=local','STUDIO_DB_PORT=5481','STUDIO_DATABASE=studio','WEBSITE_ORIGIN=http://127.0.0.1:5183',
+      'HOST=127.0.0.1',
+      'STUDIO_INSTANCE=local',
+      'STUDIO_DB_PORT=5482',
+      'STUDIO_DATABASE=studio',
+      'WEBSITE_ORIGIN=http://127.0.0.1:5183',
       'PORT=5181',
       'ORIGIN=http://127.0.0.1:5181',
       'BODY_SIZE_LIMIT=13M',
