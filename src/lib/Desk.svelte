@@ -213,7 +213,9 @@
       generation: list.generation,
       ...values
     });
+    const section = action === 'save' && !menus ? selected : undefined;
     await load(x.id ?? id);
+    if (section && d.sections?.some((s: Fields) => s.id === section)) await focusSection(section);
     hint = action === 'save' ? 'Entwurf gespeichert' : 'Struktur aktualisiert';
     if (action === 'create' || action === 'duplicate') tab = 'Details';
   }

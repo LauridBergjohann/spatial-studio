@@ -16,7 +16,7 @@
     "catalog": "node scripts/catalog.ts",
     "menus": "node --env-file=.env scripts/menus.ts",
     "test:pages": "node tests/pages.ts",
-    "test:catalogue": "node tests/catalogue.ts",
+    "test:catalogue": "node tests/catalogue.ts && node tests/types.ts && node tests/markdown.ts",
     "test:editor": "node tests/editor-flow.ts",
     "test:tour": "node tests/tour.ts",
     "test:links": "node tests/links.ts",

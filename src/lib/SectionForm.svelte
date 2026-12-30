@@ -77,7 +77,23 @@
         <Field obj={s} field="introduction" label="Einführung" rows={3} {lang} optional />
         {#if s.introductionContent}
           <small>Der strukturierte Inhalt hat Vorrang.</small>
-          <Blocks obj={s.introductionContent} {own} {lang} {remember} />
+          <Blocks
+            obj={s.introductionContent[lang] ?? s.introductionContent}
+            single={!!s.introductionContent[lang]}
+            {own}
+            {lang}
+            {remember}
+          />
+          <button
+            onclick={() => {
+              if (confirm('Strukturierte Einführung in beiden Sprachen entfernen?')) {
+                remember();
+                delete s.introductionContent;
+              }
+            }}
+          >
+            Strukturierte Einführung entfernen
+          </button>
         {:else}<button
             onclick={() => {
               remember();

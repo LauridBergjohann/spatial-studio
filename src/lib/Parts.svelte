@@ -21,6 +21,7 @@
     lang,
     remember,
     uploading = $bindable(),
+    heroFilm = false,
     base = false
   }: {
     obj: Fields;
@@ -30,6 +31,7 @@
     lang: Locale;
     remember: () => void;
     uploading: boolean;
+    heroFilm?: boolean;
     base?: boolean;
   } = $props();
   const captions: Fields = {
@@ -215,7 +217,16 @@
 </script>
 
 {#snippet child(v: Fields, t: string)}
-  <Parts obj={v} kind={t} {own} {assets} {lang} {remember} bind:uploading />
+  <Parts
+    obj={v}
+    kind={t}
+    heroFilm={kind === 'hero' && t === 'video'}
+    {own}
+    {assets}
+    {lang}
+    {remember}
+    bind:uploading
+  />
 {/snippet}
 {#snippet art(obj: Fields)}
   <Picture image={obj} {assets} label="Bild" {lang} bind:uploading />
@@ -341,6 +352,7 @@
   {#if kind === 'video'}
     <label>
       Wiedergabe<select
+        disabled={heroFilm}
         value={obj.mode === 'loop' ? 'loop' : obj.provider}
         onchange={(e) => {
           const v = e.currentTarget.value;

@@ -441,6 +441,27 @@ export function project(
         keep(doc.sections, prior.sections);
       }
       const post = postOutput(doc, l, assets, visible);
+      // Resolve references against this selection only. Legacy catalogues still use the old reader.
+      const source = (key: string) => byId.get(refs.keys.get(key) ?? key)?.item;
+      const projects: Item[] = item.draft.projectIds?.map(source) ?? [];
+      const hero = item.draft.teaserFrom && source(item.draft.teaserFrom);
+      const payload: Fields = post.payload;
+      if (projects.length && projects.every((x) => x?.draft.template === 'standard'))
+        payload.projectLinks = projects.map((x) => ({
+          title: x.draft.title[l],
+          href: href(l, refs.paths.get(x.id)![l])
+        }));
+      if (hero?.draft.template === 'standard') {
+        const project = render(hero.id, l);
+        const first = project.payload.sections.find((x: Fields) => x.type === 'hero');
+        requireValue(first?.video?.src, hero.source_key + ' · Projektvideo wird im Blog benötigt');
+        const { src, provider, label, width, height } = first.video;
+        payload.teaserVideo = { src, provider, label, width, height };
+        const file = project.files.find(
+          (x) => x.role === 'video' && src === process.env.ORIGIN + '/media/' + x.file
+        );
+        if (file) visible.push({ ...file, pointer: '/teaserVideo/src' });
+      }
       row = { item, locale: l, files: visible, ...post };
     } else if (item.kind === 'menu' && item.draft.area) {
       row = { item, locale: l, files, payload: menuOutput(resolved, l) };

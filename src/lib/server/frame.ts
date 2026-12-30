@@ -7,7 +7,7 @@ export function frame(rows: Fields[], path: string | null, discovery = false) {
   const posts = rows
     .filter((x) => x.kind === 'post')
     .map((x) => {
-      const { sections, ...p } = x.payload;
+      const { sections, teaserVideo, projectLinks, ...p } = x.payload;
       return { ...p, imageMime: x.image_mime, ...(discovery ? { body: x.search_body } : {}) };
     });
   return {
@@ -30,7 +30,7 @@ export async function published(l: Locale, path: string | null, discovery = fals
   const rows = (
     await reader.query(
       `SELECT s.resolver,p.kind,p.path,p.image_mime,CASE WHEN $3 THEN p.search_body END search_body,
- CASE WHEN p.path IS DISTINCT FROM $2 THEN p.payload-'sections' ELSE p.payload END payload
+ CASE WHEN p.path IS DISTINCT FROM $2 THEN p.payload-'sections'-'teaserVideo'-'projectLinks' ELSE p.payload END payload
  FROM delivery_site s LEFT JOIN delivery_pages p ON p.generation=s.generation AND p.locale=$1
  AND (p.kind IN ('menu','post') OR p.path=$2 OR $2 IS NULL)
  ORDER BY p.article_date DESC,p.payload->>'id' COLLATE "C"`,
