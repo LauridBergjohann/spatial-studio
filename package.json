@@ -1,0 +1,55 @@
+{
+  "name": "spatial-studio",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "dev": "node --env-file=.env node_modules/vite/bin/vite.js dev",
+    "build": "vite build",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "start": "node --env-file=.env scripts/serve.ts",
+    "setup": "node scripts/setup.ts",
+    "migrate": "node --env-file=.env scripts/migrate.ts",
+    "owner": "node --env-file=.env scripts/owner.ts",
+    "import:blog": "node --env-file=.env scripts/import-blog.ts",
+    "import:example": "node --env-file=.env scripts/import.ts",
+    "client": "node --env-file=.env scripts/client.ts",
+    "test": "node --env-file=.env scripts/test.ts",
+    "verify:blog": "node tests/verify.ts",
+    "test:migration": "node --env-file=.env scripts/test.ts --migration",
+    "test:integration": "node --env-file=.env scripts/test.ts --integration",
+    "connect:website": "node --env-file=.env scripts/connect.ts",
+    "format": "prettier --write src scripts tests *.ts *.js"
+  },
+  "dependencies": {
+    "@fontsource-variable/plus-jakarta-sans": "6.0.1",
+    "@inquirer/prompts": "10.0.3",
+    "@lucide/svelte": "1.96.0",
+    "@page-sections/core": "0.14.0",
+    "@page-sections/svelte": "0.14.0",
+    "better-auth": "1.7.32",
+    "pg": "8.23.1",
+    "sharp": "0.35.6",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@sveltejs/adapter-node": "6.0.8",
+    "@sveltejs/kit": "3.7.0",
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
+    "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
+    "prettier": "3.10.3",
+    "prettier-plugin-svelte": "4.2.0",
+    "svelte": "5.63.0",
+    "svelte-check": "4.8.2",
+    "typescript": "6.0.3",
+    "vite": "8.4.6"
+  },
+  "imports": {
+    "#lib/*": "./src/lib/*"
+  }
+}

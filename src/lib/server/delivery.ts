@@ -1,0 +1,32 @@
+import { json } from '@sveltejs/kit';
+
+import { reader } from './db.ts';
+
+export async function deliver(url: URL, slug?: string) {
+  const locales = url.searchParams.getAll('locale');
+  if (locales.length !== 1 || !['de', 'en'].includes(locales[0]))
+    return json({ error: 'invalid_locale' }, { status: 400 });
+  if (slug === undefined) {
+    const search = url.searchParams.get('view') === 'search';
+    const rows = await reader.query(
+      `SELECT post - 'sections' AS teaser, image_mime, CASE WHEN $2 THEN search_body END AS body
+       FROM delivery_posts WHERE locale=$1 AND article_date <= now()
+       ORDER BY article_date DESC,post->>'id' COLLATE "C"`,
+      [locales[0], search]
+    );
+    return json({
+      posts: rows.rows.map(({ teaser, image_mime, body }) => ({
+        ...teaser,
+        imageMime: image_mime,
+        ...(search ? { body } : {})
+      }))
+    });
+  }
+  const row = await reader.query(
+    'SELECT post,image_mime FROM delivery_posts WHERE locale=$1 AND slug=$2 AND article_date <= now()',
+    [locales[0], slug]
+  );
+  return row.rowCount
+    ? json({ ...row.rows[0].post, imageMime: row.rows[0].image_mime })
+    : json({ error: 'not_found' }, { status: 404 });
+}

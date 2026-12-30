@@ -1,0 +1,19 @@
+name: spatial-studio
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: studio
+      POSTGRES_USER: studio_admin
+      POSTGRES_PASSWORD: ${STUDIO_DB_PASSWORD:?npm run setup}
+    ports:
+      - "127.0.0.1:5481:5432"
+    volumes:
+      - studio-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U studio_admin -d studio"]
+      interval: 2s
+      timeout: 3s
+      retries: 45
+volumes:
+  studio-data:

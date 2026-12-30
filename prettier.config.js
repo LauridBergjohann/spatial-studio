@@ -1,0 +1,6 @@
+export default {
+  plugins: ['prettier-plugin-svelte'],
+  singleQuote: true,
+  printWidth: 105,
+  trailingComma: 'none'
+};

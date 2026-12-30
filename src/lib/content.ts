@@ -1,0 +1,217 @@
+import type { SectionData } from '@page-sections/core';
+import { validateSections } from '@page-sections/core/validation';
+import { z } from 'zod';
+
+export const locales = ['de', 'en'] as const;
+export type Locale = (typeof locales)[number];
+export const trans = (de = '', en = '') => ({ de, en });
+export type Text = ReturnType<typeof trans>;
+export type Asset = { id: string; name: string; width: number; height: number; mime: string };
+// JSON may carry extensions unknown to the structured controls.
+export type Fields = Record<string, any>;
+export type Section = Fields & { id: string; type: string; title?: Text | string };
+const text = z.looseObject({ de: z.string(), en: z.string() });
+const id = z
+  .string()
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+  .max(120);
+const base = z.looseObject({
+  id,
+  publishedAt: z.string(),
+  updatedAt: z.iso.datetime({offset:true}).optional(),
+  teaserFrom: id.optional(),
+  slugs: text,
+  title: text,
+  description: text,
+  tags: z.array(z.string()),
+  projectIds: z.array(z.string()).default([]),
+  image: z.looseObject({ src: z.union([z.string(), text]), srcDark: z.union([z.string(), text]).optional(), alt: text }),
+  sections: z.array(z.looseObject({ id, type: z.string() })).max(250)
+});
+export type Draft = {
+  id: string;
+  publishedAt: string;
+  updatedAt?: string;
+  teaserFrom?: string;
+  slugs: Text;
+  title: Text;
+  description: Text;
+  tags: string[];
+  projectIds: string[];
+  image: Fields;
+  sections: Section[];
+};
+export class ContentError extends Error {}
+export function parseDraft(input: unknown): Draft {
+  const result = base.safeParse(input);
+  if (!result.success)
+    throw new ContentError('Ungültiger Entwurf · ' + result.error.issues[0].path.join('.'));
+  const d = result.data;
+  if (
+    !d.id.startsWith('blog-') ||
+    new Set([d.id, ...d.sections.map((s) => s.id)]).size !== d.sections.length + 1
+  )
+    throw new ContentError('Beitrags- und Section-IDs müssen eindeutig sein.');
+  return { ...d, status: 'draft' } as Draft;
+}
+export function blank(): Draft {
+  return parseDraft({
+    id: 'blog-' + crypto.randomUUID(),
+    title: trans(),
+    description: trans(),
+    slugs: trans('blog/', 'blog/'),
+    publishedAt: new Date().toISOString().slice(0, 19) + 'Z',
+    tags: [],
+    projectIds: [],
+    image: { src: '', alt: trans() },
+    sections: []
+  });
+}
+export function localize(value: any, lang: Locale): any {
+  if (Array.isArray(value)) return value.map((v) => localize(v, lang));
+  if (!value || typeof value !== 'object') return value;
+  if (Object.hasOwn(value, 'de') || Object.hasOwn(value, 'en')) return localize(value[lang], lang);
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, localize(v, lang)]));
+}
+export function status(version: number, released: number | null) {
+  return !released
+    ? 'Entwurf'
+    : released === version
+      ? 'Veröffentlicht'
+      : 'Unveröffentlichte Änderungen';
+}
+export const privateUrl = (id: string) => '/private/' + id;
+export const mediaPattern = /^\/private\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/;
+export const editors = {
+  richText: 'Rich Text',
+  image: 'Bild',
+  mediaText: 'Bild und Text',
+  comparison: 'Bildvergleich'
+};
+const supported = new Set([...Object.keys(editors), 'heading', 'code', 'panel', 'hero']);
+const issueMessages: Record<string, string> = {
+  'unknown-section-type': 'Kein Renderer vorhanden',
+  'empty-text': 'Text fehlt',
+  required: 'Pflichtfeld fehlt',
+  'invalid-value': 'Wert nicht erlaubt',
+  'expected-string': 'Text erwartet',
+  'expected-array': 'Liste erwartet',
+  'expected-object': 'Objekt erwartet',
+  'missing-image-description': 'Alt-Text fehlt',
+  'invalid-link': 'Link oder Bild fehlt',
+  'duplicate-section-id': 'Doppelte ID',
+  'invalid-section-id': 'Ungültige ID'
+};
+function checkTree(value: any, path: string, strict: boolean) {
+  if (!value || typeof value !== 'object') return;
+  for (const [key, item] of Object.entries(value)) {
+    const field = path + '.' + key;
+    if (
+      ['src', 'srcDark', 'poster'].includes(key) &&
+      (typeof item !== 'string' || !mediaPattern.test(item))
+    )
+      throw new ContentError(field + ' · Studiobild auswählen');
+    if (['__proto__', 'prototype', 'constructor', 'srcset', 'video', 'style'].includes(key))
+      throw new ContentError(field + ' · In Studio nicht unterstützt');
+    if (
+      key === 'href' &&
+      (typeof item !== 'string' ||
+        !/^(https?:\/\/|mailto:|tel:|#|\/(?!\/))/i.test(item) ||
+        /[\\\s\u0000-\u001f]/.test(item))
+    )
+      throw new ContentError(field + ' · Unzulässiger Link');
+    if (
+      key === 'body' &&
+      typeof item === 'string' &&
+      value.format !== 'text' &&
+      /!\s*\[|\]\s*\(|\]\s*:/.test(item)
+    )
+      throw new ContentError(field + ' · Bilder und Links als strukturierte Felder anlegen');
+    if (key === 'position' && (typeof item !== 'number' || item < 0 || item > 100))
+      throw new ContentError(field + ' · 0 bis 100 erwartet');
+    if (key === 'headingLevel' && item === 1)
+      throw new ContentError(field + ' · Überschriften ab Ebene 2 wählen');
+    if (
+      strict &&
+      [
+        'alt',
+        'label',
+        'title',
+        'headline',
+        'text',
+        'body',
+        'description',
+        'unavailable',
+        'code'
+      ].includes(key) &&
+      (item == null ||
+        (typeof item === 'string' && !item.trim()) ||
+        (Array.isArray(item) && !item.length))
+    )
+      throw new ContentError(field + ' · Text fehlt');
+    if (strict && key === 'blocks' && Array.isArray(item) && !item.length)
+      throw new ContentError(field + ' · Absatz fehlt');
+    checkTree(item, field, strict);
+  }
+}
+export function resolveSections(sections: Section[], lang: Locale, strict = true): SectionData[] {
+  const rows = localize(sections, lang) as SectionData[];
+  const problem = validateSections(rows)[0];
+  if (problem)
+    throw new ContentError(
+      lang.toUpperCase() +
+        ' · sections.' +
+        problem.path.join('.') +
+        ' · ' +
+        (issueMessages[problem.code] ?? problem.code)
+    );
+  rows.forEach((s, i) => {
+    const path = lang.toUpperCase() + ' · sections.' + i;
+    if (!supported.has(s.type))
+      throw new ContentError(path + '.type · Kein Studio-Renderer für ' + s.type);
+    if (!id.safeParse(s.id).success) throw new ContentError(path + '.id · Ungültige ID');
+    checkTree(s, path, strict);
+    if (strict && s.type === 'heading' && !s.headline?.trim())
+      throw new ContentError(path + '.headline · Überschrift fehlt');
+    if (s.type === 'mediaText' && ((!s.content && !s.introduction && !s.introductionContent) || s.media?.kind !== 'image'))
+      throw new ContentError(path + ' · Bild und Text erforderlich');
+  });
+  return rows;
+}
+export function resolvePost(d: Draft, lang: Locale) {
+  const { title, description, image, publishedAt, tags, projectIds } = localize(d, lang);
+  const slug = d.slugs[lang];
+  function require(ok: unknown, field: string) {
+    if (!ok) throw new ContentError(lang.toUpperCase() + ' · ' + field);
+  }
+  require(title.trim(), 'Titel fehlt');
+  require(description.trim(), 'Beschreibung fehlt');
+  require(/^blog\/[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) &&
+    slug !== 'blog/feed' &&
+    slug.length <= 180, 'Slug muss die Form blog/mein-beitrag haben');
+  require(z.iso.datetime({ offset: true }).safeParse(publishedAt).success &&
+    Number.isFinite(Date.parse(publishedAt)), 'Beitragsdatum mit Zeitzone fehlt oder ist ungültig');
+  for (const [field, items] of [
+    ['Tags', d.tags],
+    ['Projekt-IDs', d.projectIds]
+  ] as const)
+    require(new Set(items).size === items.length && items.every((v) => id.safeParse(v).success), field +
+      ' · Eindeutige IDs verwenden');
+  require(!d.updatedAt || Date.parse(d.updatedAt)>Date.parse(publishedAt),'Änderungsdatum muss nach dem Beitragsdatum liegen');
+  require(image.alt.trim(), 'Alt-Text des Titelbilds fehlt');
+  checkTree(image, lang.toUpperCase() + ' · Titelbild', true);
+  require(d.sections.length, 'Mindestens eine Section erforderlich');
+  return {
+    id: d.id,
+    locale: lang,
+    slug,
+    title,
+    description,
+    publishedAt,
+    ...(d.teaserFrom ? {teaserFrom:d.teaserFrom} : {}),
+    tags,
+    projectIds,
+    image,
+    sections: resolveSections(d.sections, lang)
+  };
+}

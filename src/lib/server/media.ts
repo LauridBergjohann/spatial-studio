@@ -1,0 +1,103 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { readFile, mkdir, writeFile, lstat } from 'node:fs/promises';
+import { join, basename } from 'node:path';
+import sharp from 'sharp';
+import type { PoolClient } from 'pg';
+import { db, reader, database } from './db.ts';
+import { ContentError, mediaPattern, type Asset } from '../content.ts';
+
+const dir = join(process.cwd(), '.local', database);
+const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+export const limit = 12 * 1024 * 1024;
+export type Stored = Asset & { storage_key: string; digest: string };
+export async function storeImage(
+  data: Buffer,
+  name: string,
+  client: PoolClient,
+  declared?: string
+): Promise<Asset> {
+  return persistImage(await prepareImage(data, name, declared), client);
+}
+
+export async function prepareImage(data: Buffer, name: string, declared?: string) {
+  if (!data.length || data.length > limit)
+    throw new ContentError('Pro Bild sind bis zu 12 MiB erlaubt.');
+  const result = await decode(data, declared).catch(() => {
+    throw new ContentError(
+      'Ungültiges Bild. JPEG, PNG oder WebP mit bis zu 8192 px pro Seite und 32 MP wählen.'
+    );
+  });
+  const { width, height, format } = result.info;
+  const asset: Asset = {
+    id: randomUUID(),
+    name: basename(name).slice(0, 120),
+    width,
+    height,
+    mime: 'image/' + format
+  };
+  return { asset, data: result.data, digest: hash(result.data) };
+}
+export type Prepared = Awaited<ReturnType<typeof prepareImage>>;
+export async function persistImage(
+  { asset, data, digest }: Prepared,
+  client: PoolClient,
+  imported = false
+) {
+  // A retry can recover a complete file even if the process died before COMMIT.
+  const key = imported ? digest : randomUUID();
+  await mkdir(dir, { recursive: true });
+  const path = join(dir, key);
+  try {
+    await writeFile(path, data, { flag: 'wx', mode: 0o600 });
+  } catch (error) {
+    if (!imported || (error as NodeJS.ErrnoException).code !== 'EEXIST' || !(await lstat(path)).isFile())
+      throw error;
+    if (hash(await readFile(path)) !== digest)
+      throw new ContentError('Abweichende Datei im Medienspeicher.');
+  }
+  await client.query(
+    'INSERT INTO assets (id,storage_key,name,mime,width,height,digest) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+    [asset.id, key, asset.name, asset.mime, asset.width, asset.height, digest]
+  );
+  return asset;
+}
+async function decode(data: Buffer, declared?: string) {
+  const input = sharp(data, { limitInputPixels: 32_000_000, failOn: 'warning' });
+  const meta = await input.metadata();
+  if (
+    !['jpeg', 'png', 'webp'].includes(meta.format) ||
+    (declared !== undefined && declared !== 'image/' + meta.format) ||
+    (meta.pages ?? 1) > 1 ||
+    Math.max(meta.width, meta.height) > 8192
+  )
+    throw new Error();
+  return input.autoOrient().toFormat(meta.format, { quality: 95 }).toBuffer({ resolveWithObject: true });
+}
+export async function bytes(asset: Stored) {
+  if (!/^(?:[a-f0-9-]{36}|[a-f0-9]{64})$/.test(asset.storage_key)) throw new Error();
+  const path = join(dir, asset.storage_key);
+  if (!(await lstat(path)).isFile()) throw new Error();
+  const data = await readFile(path);
+  if (hash(data) !== asset.digest) throw new Error();
+  return data;
+}
+export async function imageResponse(id: string, published: boolean) {
+  const missing = () => new Response(null, { status: 404 });
+  if (!mediaPattern.test('/private/' + id)) return missing();
+  const query = published
+    ? 'SELECT * FROM delivery_images WHERE id=$1'
+    : 'SELECT * FROM assets WHERE id=$1';
+  const asset = (await (published ? reader : db).query<Stored>(query, [id])).rows[0];
+  if (!asset) return missing();
+  try {
+    return new Response(new Uint8Array(await bytes(asset)), {
+      headers: {
+        'Content-Type': asset.mime,
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': published ? 'public, max-age=31536000, immutable' : 'private, no-store'
+      }
+    });
+  } catch {
+    return missing();
+  }
+}

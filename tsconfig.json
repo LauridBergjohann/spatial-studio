@@ -1,0 +1,6 @@
+{
+"extends":"$app/tsconfig",
+"compilerOptions":{"rewriteRelativeImportExtensions":true,"strict":true,"skipLibCheck":true,"moduleResolution":"bundler","types":["node","$app/types"]},
+"include":["src","scripts","tests","*.ts"]
+}
+
