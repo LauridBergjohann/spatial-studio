@@ -15,6 +15,8 @@
     "release": "node --env-file=.env scripts/release.ts",
     "catalog": "node scripts/catalog.ts",
     "menus": "node --env-file=.env scripts/menus.ts",
+    "test:seventh": "node tests/seventh.ts",
+    "test:model-delivery": "node tests/model-delivery.ts",
     "test:pages": "node tests/pages.ts",
     "test:catalogue": "node tests/catalogue.ts && node tests/types.ts && node tests/markdown.ts && node tests/dictionary.ts",
     "sections": "node --env-file=.env scripts/sections.ts",

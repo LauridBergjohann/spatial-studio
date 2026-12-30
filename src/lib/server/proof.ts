@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes } from 'node:crypto';
 import { digest, requireValue, type Client } from './records.ts';
 import { transaction } from './db.ts';
+import { bytes } from './media.ts';
 import { frame } from './frame.ts';
 import type { Locale } from '../content.ts';
 export const previewOwner = new AsyncLocalStorage<string>();
@@ -59,10 +60,21 @@ export async function redeem(token: string, l: Locale, path: string | null) {
     const rows = await c.query(
       `SELECT m.kind,r.path,o.payload,o.image_mime FROM release_outputs o JOIN release_members m USING(release_id,document_id)
  LEFT JOIN release_routes r USING(release_id,document_id,locale)
- WHERE o.release_id=$1 AND o.locale=$2 AND (m.kind IN ('post','menu') OR r.path=$3 OR ($3 IN ('werkstatt','workshop') AND o.payload->>'id'='vw-t3-california'))
+ WHERE o.release_id=$1 AND o.locale=$2 AND (m.kind IN ('post','menu') OR r.path=$3 OR ($3 IN ('modellbau','model-making') AND o.payload->>'id'='brick-design') OR ($3 IN ('werkstatt','workshop') AND o.payload->>'id'='vw-t3-california'))
  ORDER BY o.article_date DESC,o.payload->>'id' COLLATE "C"`,
       [t.release_id, l, path]
     );
-    return frame(rows.rows, path);
+    const pack = frame(rows.rows, path);
+    const model = pack.content?.model;
+    if (model) {
+      const file = (
+        await c.query("SELECT * FROM file_access WHERE id=$1 AND mime='application/json' AND allowed", [
+          new URL(model.inventory).pathname.split('/').pop()
+        ])
+      ).rows[0];
+      requireValue(file, 'Teileliste nicht verfügbar');
+      model.previewInspection = JSON.parse((await bytes(file)).toString());
+    }
+    return pack;
   });
 }

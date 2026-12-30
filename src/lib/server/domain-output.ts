@@ -74,6 +74,10 @@ export function composeModels(outputs: Projection[], assets: Map<string, AssetRo
   const models = selectModels(source, l, { name: 'overview', limit: 1000, order: 'rank' }).map((x) =>
     byId.get(x.id)!
   );
+  requireValue(
+    source.length === models.length,
+    'Modellübersicht · Grenze von 1.000 Einträgen überschritten'
+  );
   const grid = outputs.find((x) => x.item.source_key === 'brick-design' && x.item.kind === 'catalog');
   if (!models.length && !outputs.some((o) => o.item.draft.domain)) return;
   requireValue(grid, 'Modellübersicht fehlt');
@@ -168,7 +172,7 @@ export function composeModels(outputs: Projection[], assets: Map<string, AssetRo
     };
     m.related = (
       d.query ? selectModels(source, l, d.query, { id: o.item.id, ...d }, d.related) : d.related
-    ).map((r: Fields) => cards.get(r.id));
+    ).map((r: Fields) => ({ ...cards.get(r.id), base: byId.get(r.id)!.payload.model.base }));
     const seen = new Set<string>();
     m.collections = d.collections.map((u: Fields, i: number) => {
       const g = doc(u.id);
@@ -227,8 +231,23 @@ export function composeModels(outputs: Projection[], assets: Map<string, AssetRo
       .filter(Boolean)
       .join(' ');
   }
+  // A reused kit keeps its detail camera. Reserve a separate slot in the overview.
+  const occupied = new Set<string>(),
+    portrait = new Set<string>();
+  let spare = 0;
   grid.payload.models = models.map((o) => {
-    const { base, scene } = o.payload.model;
+    const base = structuredClone(o.payload.model.base),
+      scene = o.payload.model.scene;
+    const placement = base.environmentOptions.placement;
+    const position = () => JSON.stringify(placement.position);
+    const narrow = () => JSON.stringify(placement.portrait?.position ?? placement.position);
+    while (occupied.has(position()) || portrait.has(narrow())) {
+      placement.position = [0, 0, -0.02 - spare * 0.52];
+      placement.portrait = { ...placement.portrait, position: [0.11, 0, -0.076 - spare * 0.52] };
+      spare++;
+    }
+    occupied.add(position());
+    portrait.add(narrow());
     return { ...o.payload.card, base, scene };
   });
 }

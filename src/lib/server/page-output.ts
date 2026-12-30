@@ -18,7 +18,9 @@ export function pageOutput(
   const name = item.source_key + ' · ' + l.toUpperCase() + ' · ';
   const standard = doc.template === 'standard';
   requireValue(
-    standard || (item.kind === 'catalog' && ['existing', 'model'].includes(doc.template)),
+    standard ||
+      (item.kind === 'page' && doc.domain === 'model' && doc.template === 'model') ||
+      (item.kind === 'catalog' && ['existing', 'model'].includes(doc.template)),
     name + 'Vorlage'
   );
   for (const key of ['title', 'description'])

@@ -15,6 +15,8 @@ export function frame(rows: Fields[], path: string | null, discovery = false) {
     });
   return {
     version: 1,
+    ...(rows[0]?.generation != null ? { generation: String(rows[0].generation) } : {}),
+    modelVersion: rows.some((x) => x.modern || x.payload?.model || x.payload?.models) ? 1 : 0,
     ...(globals
       ? {
           globals: discovery
@@ -43,22 +45,43 @@ export function frame(rows: Fields[], path: string | null, discovery = false) {
           )?.payload
         }
       : {}),
+    ...(current?.payload.id === 'model-making'
+      ? { companion: rows.find((x) => x.payload?.id === 'brick-design')?.payload }
+      : {}),
     posts
   };
 }
-export async function published(l: Locale, path: string | null, discovery = false) {
+export async function published(
+  l: Locale,
+  path: string | null,
+  discovery = false,
+  model: string | null = null
+) {
   // One MVCC statement pins the active generation and all its components.
   const rows = (
     await reader.query(
-      `SELECT s.resolver,p.kind,p.path,p.image_mime,CASE WHEN $3 THEN p.search_body END search_body,
- CASE WHEN p.path IS DISTINCT FROM $2 AND NOT ($2 IS NOT NULL AND $2 IN ('werkstatt','workshop') AND p.payload->>'id'='vw-t3-california') THEN p.payload-'sections'-'teaserVideo'-'projectLinks' ELSE p.payload END payload
+      `SELECT s.resolver,s.generation,p.kind,p.path,p.image_mime,CASE WHEN $3 THEN p.search_body END search_body,
+ (p.payload ? 'models' OR p.payload ? 'model') modern,
+ CASE WHEN ($4::text IS NOT NULL AND p.payload->>'id'=$4 AND p.payload->>'template'='model')
+ OR p.path=$2 OR ($2 IN ('werkstatt','workshop') AND p.payload->>'id'='vw-t3-california')
+ OR ($2 IN ('modellbau','model-making') AND p.payload->>'id'='brick-design')
+ THEN p.payload ELSE p.payload-'sections'-'teaserVideo'-'projectLinks'-'model'-'models' END payload
  FROM delivery_site s LEFT JOIN delivery_pages p ON p.generation=s.generation AND p.locale=$1
- AND (p.kind IN ('menu','post') OR p.path=$2 OR $2 IS NULL OR ($2 IN ('werkstatt','workshop') AND p.payload->>'id'='vw-t3-california'))
+ AND (p.kind IN ('menu','post') OR p.path=$2 OR ($2 IS NULL AND $4::text IS NULL)
+ OR (p.payload->>'id'=$4 AND p.payload->>'template'='model')
+ OR ($2 IN ('werkstatt','workshop') AND p.payload->>'id'='vw-t3-california')
+ OR ($2 IN ('modellbau','model-making') AND p.payload->>'id'='brick-design'))
  ORDER BY p.article_date DESC,p.payload->>'id' COLLATE "C"`,
-      [l, path, discovery]
+      [l, path, discovery, model]
     )
   ).rows;
   if (rows[0]?.resolver === 'studio-blog/4' || !rows.length) return { version: 0 };
   if (rows[0].resolver !== 'studio-pages/1') throw Error('Unbekannte Ausgabe');
-  return frame(rows, path, discovery);
+  return frame(
+    rows,
+    model
+      ? (rows.find((r) => r.payload?.id === model && r.payload.template === 'model')?.path ?? ':missing')
+      : path,
+    discovery
+  );
 }
