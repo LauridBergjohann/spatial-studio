@@ -163,7 +163,6 @@ async function run() {
         if (live.some((p) => p.revision_id === r.id))
           selection.push({ id: doc.id, version: doc.version, revision: r.id });
       }
-      await reindex(c);
       if (selection.length) {
         const id = await prepare(c, selection, {
           initial: true,
@@ -172,6 +171,7 @@ async function run() {
         });
         await c.query("UPDATE takeovers SET release_id=$1 WHERE name='v03'", [id]);
       }
+      await reindex(c);
       return;
     }
     requireValue(job.release_id || (!live.length && !catalogue.pages.length), 'Zuerst prepare');

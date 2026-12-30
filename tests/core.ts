@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { setTimeout as wait } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
 import { db, reader, transaction, checkConfig } from '../src/lib/server/db.ts';
 import { slugFor, problem, parseLink, move, href, validatePath, blogPaths } from '../src/lib/routes.ts';
@@ -15,7 +14,17 @@ import {
   reindex,
   type Options
 } from '../src/lib/server/publication.ts';
-import { identity, change, freeze, lookup, type Item, type Kind } from '../src/lib/server/records.ts';
+import {
+  canonicalLinks,
+  referenceIndex,
+  draftLookup,
+  identity,
+  change,
+  freeze,
+  lookup,
+  type Item,
+  type Kind
+} from '../src/lib/server/records.ts';
 import { trans, privateUrl, type Fields } from '../src/lib/content.ts';
 import { storeImage } from '../src/lib/server/media.ts';
 import sharp from 'sharp';
@@ -202,8 +211,36 @@ try {
   const second = await release(override, renamed);
   assert.equal((await uses(second, photo.fileId)).length, 2);
   assert.equal((await uses(second, custom.fileId)).length, 2);
+  const third = await release(override);
+  const links = () =>
+    sql(
+      'SELECT source_version,revision_id,locale,pointer,target_id,anchor,issue FROM content_refs WHERE source_id=$1 AND revision_id IS NOT NULL ORDER BY revision_id,locale,pointer',
+      [career.id]
+    );
+  const history = await links();
+  assert.equal(history.length, 10); // two bilingual links per revision and one explicit image
   const missing = await update(renamed, { ...renamed.draft, sections: [] });
   await fail(include([missing]), /blocks.*events/);
+  const bad = await make('page', 'unfinished', { position: {}, sections: [{ type: 'grid' }] });
+  for (let round = 0; round < 2; round++) {
+    await transaction((c) => reindex(c));
+    assert.deepEqual(await links(), history);
+    assert.equal(
+      (
+        await sql(
+          'SELECT * FROM content_refs WHERE source_id=$1 AND revision_id IS NULL AND issue IS NOT NULL',
+          [career.id]
+        )
+      ).length,
+      4
+    );
+    assert.equal((await uses(start, photo.fileId)).length, 4);
+    for (const id of [second, third]) {
+      assert.equal((await uses(id, custom.fileId)).length, 2);
+      assert.equal((await uses(id, photo.fileId)).length, 2);
+    }
+    assert.equal((await active()).release_id, third);
+  }
   console.log('04 typed references, inherited previews and precise diagnostics');
   const m = await media('shared'),
     dark = await media('dark'),
@@ -360,11 +397,18 @@ try {
   await db.query('UPDATE assets SET blocked_at=null WHERE id=$1', [m.fileId]);
   console.log('10–11 two sessions, rollback, stale generation, FK and seal checks');
   const post = await one('select * from documents');
-  const dated = { ...post.draft, publishedAt: new Date(Date.now() + 2500).toISOString() };
+  const clock = Date.now;
+  const due = clock();
+  const dated = { ...post.draft, publishedAt: new Date(due).toISOString() };
   await db.query('UPDATE documents SET draft=$1,version=2 WHERE id=$2', [dated, post.id]);
   const entry = await transaction((c) => saveBlog(c, dated, 2));
-  await fail(include([entry]), /Zukunft/);
-  await wait(2600);
+  // A slow database must not make the article due while its candidate is being built.
+  try {
+    Date.now = () => due - 1;
+    await fail(include([entry]), /Zukunft/);
+  } finally {
+    Date.now = clock;
+  }
   assert.equal((await reader.query('select * from delivery_posts')).rowCount, 0);
   await release(entry);
   assert.equal((await reader.query('select * from delivery_posts')).rowCount, 2);
@@ -376,6 +420,55 @@ try {
   assert.deepEqual((await one('SELECT draft FROM documents')).draft.extension, draft.extension);
   assert.equal((await one('SELECT count(*) n FROM document_revisions')).n, '1');
   console.log('01–02 due date, unpublished change, revision identity');
+  const twin = (key: string) => page(key, 'doppel', 'duplicate', [{ id: 'landing', type: 'heading' }]);
+  const t1 = await twin('first'),
+    t2 = await twin('second');
+  const raw = '/de/doppel?tag=1&tag=2#landing';
+  const src = await page('referrer', 'quelle', 'source', [
+    { type: 'richText', id: 'intro', blocks: [{ href: raw }] }
+  ]);
+  for (const order of [
+    [t1, t2],
+    [t2, t1]
+  ])
+    assert.equal(canonicalLinks({ href: raw }, src.id, referenceIndex(order, [])).href, raw);
+  const twin2 = await update(t2, { ...t2.draft, title: trans('Neu', 'New') });
+  await transaction((c) => reindex(c, src));
+  const diags = await sql('SELECT issue FROM content_refs WHERE source_id=$1', [src.id]);
+  assert.ok(
+    diags.length === 2 && diags.every((d) => d.issue.includes(t1.id) && d.issue.includes(t2.id))
+  );
+  await fail(include([src, t1]), /Mehrdeutige/);
+  assert.equal(
+    (await one('SELECT draft FROM content_items WHERE id=$1', [src.id])).draft.sections[0].blocks[0]
+      .href,
+    raw
+  );
+  const fixed = structuredClone(src.draft);
+  fixed.sections[0].blocks[0].href = {
+    ...addr(twin2.id),
+    query: [
+      ['tag', '1'],
+      ['tag', '2']
+    ],
+    anchor: 'landing'
+  };
+  const explicit = await update(src, fixed);
+  const activated = await release(twin2, explicit);
+  assert.equal((await get(activated, explicit)).sections[0].blocks[0].href, raw);
+  const movedTwin = await update(twin2, {
+    ...twin2.draft,
+    position: { slug: trans('neuer-weg', 'new-path') }
+  });
+  await release(movedTwin);
+  assert.equal(
+    (await transaction(async (c) => canonicalLinks({ href: raw }, src.id, await draftLookup(c)))).href
+      .targetId,
+    twin2.id
+  );
+  console.log(
+    'R1–R2 two rebuilds, immutable selections, ambiguous drafts, explicit and historical owner OK'
+  );
 } finally {
   await Promise.all([reader.end(), db.end()]);
 }

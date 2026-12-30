@@ -46,6 +46,7 @@
     initial
   }: {
     initial: {
+      diagnostics: string;
       site: string;
       taken: string[];
       identity: string;
@@ -78,7 +79,7 @@
   let dirtyJson = $derived(tab === 'JSON' && raw !== original);
   let dirty = $derived(dirtyJson || saved !== JSON.stringify(draft));
   let message = $state(''),
-    problem = $state('');
+    problem = $state(start.diagnostics);
   let canvas: HTMLElement,
     inspector = $state<HTMLElement>();
   const icons: Record<string, typeof FileText> = {
@@ -204,10 +205,12 @@
         version: number;
         released: number | null;
         share: string | null;
+        diagnostics: string;
         candidate?: string;
         draft: Draft;
       }>(release === 'check' ? 'check' : release ? 'publish' : 'save', body);
       version = result.version;
+      problem = result.diagnostics;
       released = result.released;
       share = result.share;
       if (JSON.stringify(draft) === snapshot) draft = result.draft;

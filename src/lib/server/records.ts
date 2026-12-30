@@ -2,7 +2,7 @@ import type { PoolClient } from 'pg';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { ContentError, locales, type Draft, type Fields, type Locale } from '../content.ts';
-import { parseLink, type Lookup, claim, internal } from '../routes.ts';
+import { tree, type Position, parseLink, type Lookup, claim, internal } from '../routes.ts';
 import { z } from 'zod';
 
 export type Client = PoolClient;
@@ -123,16 +123,48 @@ export function lookup(items: Item[], prior: Parameters<typeof claim>[1][]): Loo
   for (const cl of prior) claim(claims, cl);
   return { keys, claims, paths };
 }
-export async function draftLookup(c: Client) {
-  const items = (await c.query('SELECT * FROM content_items')).rows;
-  const refs = lookup(items, (await c.query('SELECT * FROM route_claims')).rows);
+// Resolve each ancestry chain independently. A half-finished sibling must not poison the index.
+export function referenceIndex(items: Item[], prior: Parameters<typeof claim>[1][]) {
+  const refs = lookup(items, prior),
+    positions = new Map<string, Position>(),
+    unclaimed = new Map<string, Item[]>();
+  refs.ambiguous = new Map();
   for (const x of items)
-    if (x.draft.slugs)
-      for (const l of locales) {
-        const path = l + ':' + x.draft.slugs[l];
-        if (!refs.claims.has(path)) refs.claims.set(path, x.id);
+    if (x.kind === 'page' && x.draft.position) positions.set(x.id, x.draft.position);
+  for (const x of items) {
+    if (x.kind === 'page') {
+      const branch = new Map<string, Position>();
+      let id: string | undefined = x.id;
+      while (id && !branch.has(id)) {
+        const p: Position | undefined = positions.get(id);
+        if (!p) break;
+        branch.set(id, p);
+        id = p.parentId;
       }
+      try {
+        tree(branch, refs.paths);
+      } catch {
+        refs.paths.delete(x.id);
+      }
+    }
+    for (const l of locales) {
+      const slug = refs.paths.get(x.id)?.[l];
+      if (typeof slug !== 'string') continue;
+      const key = l + ':' + slug;
+      if (!refs.claims.has(key)) unclaimed.set(key, [...(unclaimed.get(key) ?? []), x]);
+    }
+  }
+  for (const [key, choices] of unclaimed) {
+    if (choices.length === 1) refs.claims.set(key, choices[0].id);
+    else refs.ambiguous.set(key, choices.map((x) => x.source_key + ' (' + x.id + ')').sort());
+  }
   return refs;
+}
+export async function draftLookup(c: Client) {
+  return referenceIndex(
+    (await c.query('SELECT * FROM content_items')).rows,
+    (await c.query('SELECT * FROM route_claims')).rows
+  );
 }
 // Decode only fields that carry references. Arbitrary extension strings remain untouched.
 export function canonicalLinks(data: Fields, owner: string, index: Lookup) {

@@ -24,6 +24,7 @@
     "verify:blog": "node tests/verify.ts",
     "test:rehearsal": "node tests/rehearsal.ts",
     "test:upgrade": "node scripts/isolated.ts upgrade",
+    "test:review-04b": "node scripts/isolated.ts review-04b",
     "test:core": "node scripts/isolated.ts core",
     "test:migration": "node scripts/isolated.ts test --migration",
     "test:integration": "node scripts/isolated.ts test --integration",

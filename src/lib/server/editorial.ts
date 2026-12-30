@@ -41,6 +41,13 @@ async function address(key: string, client: Pick<typeof db, 'query'> | import('p
   );
   return r.rows[0]?.share ?? null;
 }
+async function diagnostics(client: Pick<typeof db, 'query'> | import('pg').PoolClient, id: string) {
+  const rows = await client.query(
+    'SELECT locale,pointer,issue FROM content_refs WHERE source_id=$1 AND revision_id IS NULL AND issue IS NOT NULL ORDER BY locale,pointer',
+    [id]
+  );
+  return rows.rows.map((x) => x.locale.toUpperCase() + ' ' + x.pointer + ' · ' + x.issue).join(' · ');
+}
 export async function loadDocument(id: string) {
   const document = (await db.query<DocumentRow>('SELECT * FROM documents WHERE id=$1', [id])).rows[0];
   const assets = (
@@ -62,6 +69,7 @@ export async function loadDocument(id: string) {
     document,
     assets,
     identity,
+    diagnostics: identity ? await diagnostics(db, identity) : '',
     taken: taken.map((t) => t.namespace + '/' + t.path),
     site: process.env.WEBSITE_ORIGIN ?? 'http://127.0.0.1:5183'
   };
@@ -104,6 +112,7 @@ export function save(id: string, data: FormData, release: boolean | 'check') {
       released: release === true ? row.version : row.released_version,
       share: await address(id, c),
       candidate: release === 'check' ? candidate : undefined,
+      diagnostics: await diagnostics(c, item.id),
       draft: value
     };
   });

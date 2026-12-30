@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { resolve } from 'node:path';
+import { promisify } from 'node:util';
+import { execFile } from 'node:child_process';
+import { readFileSync, readdirSync, cpSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { db, reader, transaction, checkConfig } from '../src/lib/server/db.ts';
 import { prepare, activate, saveBlog } from '../src/lib/server/publication.ts';
@@ -109,10 +113,43 @@ try {
   transfer('prepare');
   assert.throws(() => transfer('switch'), /Validierung fehlt/);
   transfer('verify');
+  const scratch = mkdtempSync(resolve(tmpdir(), 'studio-order-'));
+  const dir = resolve(scratch, 'migrations');
+  cpSync('migrations', dir, { recursive: true });
+  const base = readdirSync(dir).filter((x) => x.endsWith('.sql')).length;
+  const marker = (n: number) => resolve(dir, String(base + n).padStart(3, '0') + '_order.sql');
+  writeFileSync(
+    marker(1),
+    'CREATE TABLE migration_order(n int); INSERT INTO migration_order VALUES (1);'
+  );
+  writeFileSync(marker(2), 'INSERT INTO migration_order VALUES (2); SELECT 1/0;');
+  const next = () =>
+    promisify(execFile)(process.execPath, [resolve('scripts/migrate.ts')], {
+      cwd: scratch,
+      env: {
+        ...process.env,
+        STUDIO_MEDIA_ROOT: resolve(scratch, '.local', process.env.STUDIO_DATABASE!)
+      }
+    });
+  await next();
+  assert.equal((await sql('SELECT * FROM migrations')).length, 4);
   const verified = await snapshot();
   assert.throws(() => transfer('switch', 'commit'), /interrupt: commit/);
   assert.deepEqual(await snapshot(), verified);
   transfer('switch');
+  try {
+    await assert.rejects(next(), /division by zero/);
+    assert.equal((await sql("SELECT to_regclass('migration_order') t"))[0].t, null);
+    assert.equal((await sql('SELECT * FROM migrations')).length, 5);
+    writeFileSync(marker(2), 'INSERT INTO migration_order VALUES (2)');
+    await Promise.all([next(), next()]);
+    await next();
+    assert.deepEqual(await sql('SELECT * FROM migration_order ORDER BY n'), [{ n: 1 }, { n: 2 }]);
+    assert.equal((await sql('SELECT * FROM migrations')).length, base + 2);
+    console.log('R4 gated handoff, SQL rollback, retry and concurrent migration OK');
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
   const first = await snapshot();
   for (let i = 0; i < 2; i++) {
     for (const cmd of ['map', 'prepare', 'verify', 'switch']) transfer(cmd);
@@ -129,6 +166,10 @@ try {
   assert.equal(original.post.id, 'blog-sample-a');
   assert.equal(original.post.title, 'Artikel a');
   assert.equal(original.post.updatedAt, historical);
+  const bid = (await sql("SELECT id FROM content_items WHERE source_key='blog-sample-b'"))[0].id;
+  for (const remove of [true, false])
+    await transaction(async (c) => activate(c, await prepare(c, [{ id: bid, version: 1, remove }])));
+  assert.equal((await visible())[1].post.updatedAt, historical);
   await transaction(async (c) => {
     const b = (
       await c.query(

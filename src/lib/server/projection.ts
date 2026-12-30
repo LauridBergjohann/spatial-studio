@@ -192,8 +192,12 @@ export function inspect(
             asset(file.fileId, pointer, 'preview', file.mediaId, true);
             result.preview = file;
           }
-        } catch {
-          issue(pointer, 'link', 'Ungültiges oder unbekanntes Linkziel');
+        } catch (e) {
+          issue(
+            pointer,
+            'link',
+            e instanceof ContentError ? e.message : 'Ungültiges oder unbekanntes Linkziel'
+          );
         }
         continue;
       }
@@ -225,9 +229,23 @@ export function inspect(
   const resolved = walk(localized, '');
   return { edges, files, resolved };
 }
-export function collect(items: Item[], index: Lookup, assets: Map<string, AssetRow>, sources = items) {
+export function collect(
+  items: Item[],
+  index: Lookup,
+  assets: Map<string, AssetRow>,
+  sources = items,
+  drafts = false
+) {
   const docs = new Map(items.map((d) => [d.id, d])),
-    targets = new Map(items.map((d) => [d.id, anchors(d)]));
+    targets = new Map<string, Map<string, Fields>>();
+  for (const d of items) {
+    try {
+      targets.set(d.id, anchors(d));
+    } catch (e) {
+      if (!drafts) throw e;
+      targets.set(d.id, new Map());
+    }
+  }
   return sources.map((item) => ({
     item,
     read: locales.map((l) => ({ l, ...inspect(item, l, index, docs, assets, targets) }))
@@ -238,9 +256,11 @@ export function project(
   prior: Address[],
   history: Address[],
   assets: Map<string, AssetRow>,
-  key?: () => string
+  key?: () => string,
+  ambiguous?: Lookup['ambiguous']
 ) {
   const { refs, shares, claims, crumbs } = addresses(items, prior, history, key);
+  refs.ambiguous = ambiguous;
   const inspected = collect(items, refs, assets);
   const errors = inspected.flatMap(({ item, read }) =>
     read.flatMap((r) =>

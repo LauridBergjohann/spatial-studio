@@ -19,8 +19,23 @@ try {
       (await client.query("SELECT 1 FROM migrations WHERE name='003_blog.sql'")).rowCount
     )
       throw Error('Bestehender Stand. Zuerst transfer plan, dann migrate --expand in der Kopie.');
-    for (const file of (await readdir('migrations')).filter((f) => f.endsWith('.sql')).sort()) {
-      if (file >= '005' || (file >= '004' && !fresh && !expanded && !arg)) continue;
+    const installed = new Set(
+      (await client.query('SELECT name FROM migrations')).rows.map((x) => x.name)
+    );
+    const delivery = installed.has('005_delivery.sql');
+    // 005 is the switch, owned by transfer for an existing database.
+    const ready =
+      !arg &&
+      (fresh ||
+        (delivery &&
+          expanded &&
+          !(await client.query('SELECT 1 FROM takeovers WHERE NOT switched OR NOT validated'))
+            .rowCount));
+    const steps = (await readdir('migrations')).filter((f) => f.endsWith('.sql')).sort();
+    if (steps.some((f, i) => !/^\d{3}_[a-z0-9_]+\.sql$/.test(f) || Number(f.slice(0, 3)) !== i + 1))
+      throw Error('Migrationsreihenfolge prüfen');
+    for (const file of steps) {
+      if ((file >= '005' && !ready) || (file >= '004' && !fresh && !expanded && !arg)) continue;
       if ((await client.query('SELECT 1 FROM migrations WHERE name=$1', [file])).rowCount) continue;
       await client.query(await readFile('migrations/' + file, 'utf8'));
       await client.query('INSERT INTO migrations VALUES ($1)', [file]);
@@ -44,8 +59,6 @@ try {
       GRANT USAGE ON SCHEMA public TO ${readerRole};
       GRANT SELECT ON delivery_posts,delivery_images TO ${readerRole};`);
     if (fresh && !arg) {
-      await client.query(await readFile('migrations/005_delivery.sql', 'utf8'));
-      await client.query("INSERT INTO migrations(name) VALUES('005_delivery.sql')");
       await client.query('GRANT SELECT ON delivery_routes,delivery_articles TO ' + readerRole);
       if (process.env.STUDIO_CATALOG) {
         const pages = JSON.parse(await readFile(process.env.STUDIO_CATALOG, 'utf8')).pages;

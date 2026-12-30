@@ -231,6 +231,41 @@ try {
   await page.goto(site + share + '#earlier');
   await expect(page.locator('#earlier')).toHaveCount(1);
   await expect(page.locator('#sample')).toBeInViewport();
+  const stamp = async () =>
+    Promise.all(
+      locales.map(async (l) => {
+        const { article } = await pack(l, changed.slugs[l]);
+        const xml = await outputs(parser, site, l);
+        const item = xml.items.find((i) => i.guid === 'bergjohann.com:' + l + ':' + a.id);
+        const entry = xml.entries.find((e) => e.url === canonical + '/' + l + '/' + changed.slugs[l]);
+        assert.ok(item && entry && article.updatedAt);
+        return [
+          article.publishedAt,
+          article.updatedAt,
+          article.sharePath,
+          article.slugs,
+          item.guid,
+          item.date,
+          entry.date
+        ];
+      })
+    );
+  const stamps = await stamp();
+  const linkDoc = await loadDocument(link.id);
+  for (const remove of [true, false]) {
+    await transaction(async (c) =>
+      activate(
+        c,
+        await prepare(c, [
+          { id: ident, version: v, remove },
+          { id: linkDoc.identity, version: linkDoc.document.version, remove }
+        ])
+      )
+    );
+    if (remove) await http(site + share, 404);
+  }
+  assert.deepEqual(await stamp(), stamps);
+  console.log('R3 DE/EN restoration of timestamps, GUIDs, pubDate, lastmod, slugs and share key OK');
   await back(first);
   await verify(a);
   await redirect('/de/' + changed.slugs.de, '/de/' + a.slugs.de);

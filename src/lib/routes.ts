@@ -53,7 +53,12 @@ export const internal = z.strictObject({
 export type Link = z.infer<typeof internal>;
 export type Paths = Map<string, Text>;
 export type Address = { namespace: string; path: string; document_id: string; source?: string };
-export type Lookup = { keys: Map<string, string>; claims: Map<string, string>; paths: Paths };
+export type Lookup = {
+  keys: Map<string, string>;
+  claims: Map<string, string>;
+  paths: Paths;
+  ambiguous?: Map<string, string[]>;
+};
 export function claim(index: Map<string, string>, c: Address) {
   const k = c.namespace + ':' + c.path;
   if (index.has(k) && index.get(k) !== c.document_id)
@@ -100,6 +105,11 @@ export function parseLink(raw: unknown, lookup: Lookup, lang: Locale, own: strin
   if (/%|(?:^|\/)\.{1,2}(?:$|\/)/.test(inputPath)) throw Error('Mehrdeutige URL');
   const path = url.pathname.slice(1).replace(/\/$/, '');
   const [, ns, p] = /^(de|en|go)(?:\/(.*))?$/.exec(path) ?? [];
+  const candidates = lookup.ambiguous?.get((ns ?? 'neutral') + ':' + (ns ? (p ?? '') : path));
+  if (!raw.startsWith('#') && candidates?.length)
+    throw new ContentError(
+      'Mehrdeutige Adresse ' + url.pathname + ' · Ziel-ID angeben: ' + candidates.join(' oder ')
+    );
   const targetId = raw.startsWith('#')
     ? own
     : ns

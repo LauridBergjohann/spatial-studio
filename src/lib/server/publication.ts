@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { ContentError, mediaPattern, type Draft, type Fields } from '../content.ts';
 import {
   digest,
-  draftLookup,
+  referenceIndex,
   freeze,
   identity,
   indexRefs,
@@ -57,23 +57,57 @@ export async function registerFiles(c: Client, seeds?: Record<string, { id: stri
 export async function reindex(c: Client, only?: Item) {
   const items = await all(c),
     assets = await files(c),
-    refs = await draftLookup(c);
-  const update = async (source: Item) => {
-    const result = collect(items, refs, assets, [source])[0];
+    claims = await prior(c);
+  const drafts = referenceIndex(items, claims);
+  for (const { item, read } of collect(items, drafts, assets, only ? [only] : items, true))
     await indexRefs(
       c,
-      source,
-      result.read.flatMap((r) => r.edges)
+      item,
+      read.flatMap((r) => r.edges)
     );
-  };
-  if (only) return update(only);
-  for (const d of items) await update(d);
-  const revisions = (
+  if (only) return;
+  // A source edge describes the frozen source, never its inherited files. Reconstruct in
+  // its first sealed selection. Effective usage for each selection lives in release_files.
+  const seen = new Set<string>();
+  let baseline: Item[] | undefined;
+  let initialAliases: Address[] = [];
+  const historical = new Map([...assets].map(([id, a]) => [id, { ...a, blocked_at: undefined }]));
+  for (const r of (
+    await c.query('SELECT id FROM releases WHERE sealed_at IS NOT NULL ORDER BY sealed_at,id')
+  ).rows) {
+    const selection = await members(c, r.id);
+    const sources = selection.filter((x) => !seen.has(x.revision_id!));
+    if (!sources.length) continue;
+    const aliases = (await c.query('SELECT * FROM release_claims WHERE release_id=$1', [r.id])).rows;
+    if (!baseline) {
+      baseline = selection;
+      initialAliases = aliases;
+    }
+    const refs = referenceIndex(selection, aliases);
+    for (const { item, read } of collect(selection, refs, historical, sources)) {
+      await indexRefs(
+        c,
+        item,
+        read.flatMap((x) => x.edges)
+      );
+      seen.add(item.revision_id!);
+    }
+  }
+  // Pre-takeover snapshots without a release have no historical target selection.
+  const unattached = (
     await c.query(
-      'SELECT d.*,r.id revision_id,r.version,r.snapshot draft,r.format FROM content_items d JOIN core_revisions r ON r.document_id=d.id'
+      'SELECT d.*,r.id revision_id,r.version,r.snapshot draft,r.format FROM content_items d JOIN core_revisions r ON r.document_id=d.id WHERE NOT EXISTS (SELECT FROM release_members m WHERE m.revision_id=r.id)'
     )
   ).rows;
-  for (const r of revisions) await update(r);
+  for (const item of unattached) {
+    const context = [...(baseline ?? []).filter((x) => x.id !== item.id), item];
+    const out = collect(context, referenceIndex(context, initialAliases), historical, [item], true)[0];
+    await indexRefs(
+      c,
+      item,
+      out.read.flatMap((r) => r.edges)
+    );
+  }
 }
 export async function saveBlog(c: Client, draft: Draft, version: number) {
   await registerFiles(c);
@@ -173,12 +207,24 @@ export async function prepare(c: Client, selection: Selection[], options: Option
     await prior(c),
     options.history ?? [],
     assets,
-    options.key
+    options.key,
+    options.initial ? undefined : referenceIndex(items, await prior(c)).ambiguous
   );
+  const records = (
+    await c.query(`SELECT DISTINCT ON (m.revision_id,o.locale) m.revision_id,o.locale,o.payload,a.generation,m.document_id
+  FROM activations a JOIN release_members m USING(release_id) JOIN release_outputs o USING(release_id,document_id)
+  WHERE m.kind='post' ORDER BY m.revision_id,o.locale,a.generation DESC`)
+  ).rows;
   const previous = (await c.query('SELECT * FROM published_documents')).rows;
   for (const item of list.filter((x) => x.kind === 'post')) {
     const pair = outputs.filter((o) => o.item === item);
     const old = previous.filter((p) => p.document_id === item.source_key);
+    if (!options.initial && !old.length) {
+      const past = records
+        .filter((x) => x.document_id === item.id)
+        .sort((a, b) => Number(b.generation) - Number(a.generation));
+      for (const p of past.slice(0, 2)) old.push({ ...p, post: p.payload });
+    }
     const compare = (p: Fields) => {
       const { updatedAt, sharePath, ...fields } = p;
       return JSON.parse(
@@ -208,7 +254,10 @@ export async function prepare(c: Client, selection: Selection[], options: Option
           'Abweichende Such- oder Zeitdaten ' + item.source_key
         );
       }
-      if (updatedAt) o.payload.updatedAt = updatedAt;
+      const published = records.find((r) => r.revision_id === item.revision_id && r.locale === o.locale);
+      const effective = published ? published.payload.updatedAt : updatedAt;
+      if (effective) o.payload.updatedAt = effective;
+      else delete o.payload.updatedAt;
     }
   }
   const id = (
@@ -237,23 +286,31 @@ export async function prepare(c: Client, selection: Selection[], options: Option
   await c.query('SELECT id FROM core_revisions WHERE id=ANY($1) ORDER BY id FOR NO KEY UPDATE', [
     revisionIds
   ]);
-  await c.query('DELETE FROM content_refs WHERE revision_id=ANY($1)', [revisionIds]);
-  const refs = inspected.flatMap(({ item, read }) =>
-    read.flatMap((r) =>
-      r.edges.map((e) => ({
-        source_id: item.id,
-        source_version: item.version,
-        revision_id: item.revision_id,
-        locale: e.locale,
-        pointer: e.pointer,
-        role: e.role,
-        target_id: e.target,
-        anchor: e.anchor,
-        media_id: e.medium,
-        file_id: e.file
-      }))
-    )
+  const indexed = new Set(
+    (
+      await c.query('SELECT DISTINCT revision_id FROM content_refs WHERE revision_id=ANY($1)', [
+        revisionIds
+      ])
+    ).rows.map((r) => r.revision_id)
   );
+  const refs = inspected
+    .filter(({ item }) => !indexed.has(item.revision_id))
+    .flatMap(({ item, read }) =>
+      read.flatMap((r) =>
+        r.edges.map((e) => ({
+          source_id: item.id,
+          source_version: item.version,
+          revision_id: item.revision_id,
+          locale: e.locale,
+          pointer: e.pointer,
+          role: e.role,
+          target_id: e.target,
+          anchor: e.anchor,
+          media_id: e.medium,
+          file_id: e.file
+        }))
+      )
+    );
   if (refs.length)
     await c.query(
       'INSERT INTO content_refs SELECT * FROM jsonb_populate_recordset(NULL::content_refs,$1)',
