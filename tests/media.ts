@@ -179,10 +179,20 @@ try {
   await page.goto(origin + '/medien');
   await find.fill('Seeblick');
   await match(page.locator('.card')).toHaveCount(1);
+  // Delay a duplicate detail request. It must not reset newer input.
+  const slow = '**/library?id=' + id;
+  await page.route(slow, async (route) => {
+    await delay(850);
+    await route.continue();
+  });
   await card.click();
   await btn('Details').click();
   await field('Anzeigename').fill('Morgen am See');
   await field('Standard-Alt-Text').fill('Warmes Morgenlicht');
+  await delay(1100);
+  await match(field('Anzeigename')).toHaveValue('Morgen am See');
+  await match(field('Standard-Alt-Text')).toHaveValue('Warmes Morgenlicht');
+  await page.unroute(slow);
   await btn('EN').click();
   await field('Standard-Alt-Text').fill('Early light');
   await field('Tags').fill('Panorama, Morgen');
@@ -192,7 +202,7 @@ try {
   await btn('Angaben speichern').click();
   await match(page.getByRole('status')).toContainText('Gespeichert');
   for (const q of ['Seeblick', 'Panorama', 'Early light', 'Testarchiv', 'Morgen am See'])
-    assert.equal((await browse(new URLSearchParams({ q }))).rows[0].id, id);
+    assert.equal((await browse(new URLSearchParams({ q }))).rows[0]?.id, id, q);
   const draft = (await sample()).draft;
   draft.image.src = privateUrl(first);
   draft.image.alt = trans('Lokaler Text', '');

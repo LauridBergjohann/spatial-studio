@@ -77,6 +77,7 @@
     timer: ReturnType<typeof setTimeout>,
     seq = 0,
     read = 0;
+  let opening = $state(false);
   let version = $derived(detail?.files.find((x) => x.id === file));
   let uses = $derived(detail?.uses ?? []);
   let choices = $derived(
@@ -154,6 +155,7 @@
           await inspect(next.rows.find((x) => x.file === current)?.id ?? next.rows[0].id, false);
         else {
           detail = undefined;
+          opening = false;
           read++;
         }
       }
@@ -164,8 +166,21 @@
     }
   }
   async function inspect(id: string, open = true, force = false) {
-    if (!force && !confirmDirty()) return;
     if (open) trigger = document.activeElement as HTMLElement;
+    if (!force && busy) return;
+    if (!force && detail?.id === id) {
+      // A repeated click or a matching search must never reset edits in this panel.
+      read++;
+      opening = false;
+      if (open && window.innerWidth <= 960) {
+        show = true;
+        await tick();
+        panel.focus();
+      }
+      return;
+    }
+    if (!force && !confirmDirty()) return;
+    opening = true;
     const token = ++read;
     message = '';
     try {
@@ -180,13 +195,16 @@
       file = d.files.find((x) => x.id === current)?.id ?? d.files[0].id;
       if (!force) tab = pick ? 'Versionen' : 'Details';
       show = open && window.innerWidth <= 960;
+      opening = false;
       await tick();
       if (panel) {
         panel.scrollTop = 0;
         if (show) panel.focus();
       }
     } catch (e) {
-      fail(e);
+      if (token === read) fail(e);
+    } finally {
+      if (token === read) opening = false;
     }
   }
   function leave() {
@@ -302,8 +320,9 @@
         class="link"
         onclick={() => {
           confirmDialog.close();
-          if (detail) void inspect(detail.id);
-          else void refresh();
+          if (detail) {
+            if (confirmDirty()) void inspect(detail.id, show, true);
+          } else void refresh();
         }}
       >
         Neu laden
@@ -530,8 +549,14 @@
         </div>
       </div>
     </section>
-    <aside inert={filters} class="inspector" tabindex="-1" bind:this={panel}>
-      {#if detail && version}
+    <aside
+      inert={filters || busy}
+      aria-busy={opening || busy}
+      class="inspector"
+      tabindex="-1"
+      bind:this={panel}
+    >
+      {#if opening}<p>Medium wird geladen …</p>{:else if detail && version}
         <div class="between">
           <h2>{meta.title[locale] || detail.name}</h2>
           <button class="icon mobile" aria-label="Zurück zu Medien" onclick={leave}><X /></button>
