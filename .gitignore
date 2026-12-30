@@ -9,3 +9,17 @@ test-results/
 *.log
 *.zip
 .DS_Store
+
+# Private Betriebsberichte, lokale Daten und Sicherungen
+/LOKAL.md
+/MIGRATION-0.3.md
+/backups/
+/uploads/
+*.dump
+*.backup
+*.bundle
+*.sql.gz
+*.sqlite
+*.sqlite3
+*.pem
+*.key

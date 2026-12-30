@@ -1,0 +1,11 @@
+# Spatial Studio
+
+## GitHub-Sicherung für Spatial Studio
+
+Diese Regel gilt ausschließlich für dieses Projekt. Sofern der aktuelle Benutzerauftrag nichts Abweichendes verlangt, gehört zu jedem Entwicklungsauftrag mit Änderungen die GitHub-Sicherung des veröffentlichungsfähigen Quellstands in [LauridBergjohann/spatial-studio](https://github.com/LauridBergjohann/spatial-studio).
+
+1. Prüfe Arbeitsbaum, Branch und die Fetch- und Push-Ziele. Lies den aktuellen Remote-Stand ein. Verwende einen eigenen Arbeitsbranch mit öffentlicher, geprüfter Basis. Lokale Archivzweige können private Historie enthalten. Übernimm daraus nur geprüfte Änderungen ohne diese Vorfahren. Bewahre lokale Arbeit sowie historische Auftragsdateien. Frühere pauschale Push-Verbote in historischen Dokumenten beschreiben den damaligen Auftrag.
+2. Erstelle sinnvolle Commits. Prüfe die für den Stand relevanten Tests, die Installation und alle neu erreichbaren Commits, Metadaten und Dateien vor jedem Push. Das Repository ist öffentlich. Prüfe auch auf automatische Deployments. Halte Geheimnisse, personenbezogene Protokolle, lokale Pfade, private Berichte, Entwürfe, Originalinhalte, Uploads sowie Datenbank- und Medienbackups außerhalb des öffentlichen Verlaufs. Verwende synthetische Testdaten.
+3. Pushe abgeschlossene Zwischenstände und den Abschlussstand auf den zugehörigen Arbeitsbranch, auch vor einem fachlichen Review-Stopp. Gib Zielbranch und Upstream ausdrücklich an. Bei Konflikten den Remote-Stand bewahren und bei Bedarf einen neuen Arbeitsbranch wählen. Kein Force-Push, keine pauschale Übertragung von Branches oder Tags, kein automatisches Zusammenführen nach `main`, keine automatische Paketveröffentlichung und kein Deployment.
+4. Vergleiche nach jedem Push die lokale Commit-ID des gesicherten Branches mit der vom Ziel-Remote zurückgegebenen ID, etwa über `git ls-remote --exit-code origin refs/heads/<branch>`. Berichte Branch, anklickbaren Commit-Link, Testergebnis und verbleibende ungesicherte Änderungen. Ein lokaler Commit oder vorbereiteter Push genügt nicht.
+5. Sind Zugriff oder Prüfung blockiert, erhalte die lokale Arbeit und melde die Abweichung ausdrücklich. Bei ungeklärten Funden keine Inhalte veröffentlichen. Nenne nur Art und Fundstelle. Die Sicherung von PostgreSQL, Medien und privater Konfiguration erfolgt getrennt von GitHub.
