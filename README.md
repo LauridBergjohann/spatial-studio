@@ -1,10 +1,14 @@
-# Spatial Studio 0.5
+# Spatial Studio 0.6
+
+[**Lokale Abnahme**](docs/0.6/Abnahme.md) · [Seitenübernahme](docs/0.6/Seiten.md) · [Seiten und Navigation](docs/0.6/Redaktion.md) · [Links und Delivery](docs/0.6/Delivery.md) · [Review 0.5](docs/0.6/Review.md)
+
+0.6 ist die aktuelle Etappe. Als Nächstes ist 0.7 mit weiteren Page Sections und globalen Inhalten vorgesehen. Die Freigabe dafür steht aus. Die folgenden historischen Anleitungen für den Blog und die Mediathek bleiben anwendbar, soweit ihr ausdrücklich genannter Datenstand passt.
 
 [Mediathek und Einzelwechsel](docs/0.5/Medien.md) · [Medienprofile und Grenzen](docs/0.5/Profile.md) · [Korrekturen an 0.4b](docs/0.5/Review.md)
 
 [Abnahmetests](docs/0.4/Abnahme.md) · [Datenmodell und API](docs/0.4/Kern-0.4b.md) · [Übernahme und Rückkehr](docs/0.4/Wechsel.md) · [Plan](docs/0.4/Spatial-Studio-Entwicklungsplan-0.4b.md)
 
-**Bestehende Installation von 0.5** · Mit der passenden lokalen Konfiguration genügen `docker compose up -d --wait` und `npm start`. In der getrennten Website-Kopie `npm run preview:blog` ausführen. Für einen 0.3-Bestand zuerst die Übernahmeanleitung lesen. Keine weitere Owner-Einrichtung und kein erneuter Quellenimport.
+**Bestehende Installation von 0.6** · Mit der passenden lokalen Konfiguration genügen `docker compose up -d --wait` und `npm start`. In der getrennten Website-Kopie `npm run preview:blog` ausführen. Für einen 0.3-Bestand zuerst die Übernahmeanleitung lesen. Keine weitere Owner-Einrichtung und kein erneuter Quellenimport.
 
 Lokale Blogredaktion für Deutsch und Englisch mit SvelteKit, Better Auth, Page Sections 0.14 und PostgreSQL 18. Eine Freigabe aktualisiert beide Sprachen und die Medien gemeinsam. Die lokale Website-Kopie zeigt neue Freigaben nach einem normalen Neuladen. Es gibt keine Verbindung zur produktiven Website.
 
@@ -23,7 +27,7 @@ npm run migrate
 npm run owner
 ```
 
-`setup` erzeugt einmalig eine private `.env` mit zufälligen, voneinander unabhängigen Schlüsseln. Die Datei zusammen mit den lokalen Daten aufbewahren. `migrate` spielt die nummerierten SQL-Dateien aus `migrations/` in einer Transaktion ein. Der PostgreSQL-Port ist ausschließlich über `127.0.0.1:5483` erreichbar.
+`setup` erzeugt einmalig eine private `.env` mit zufälligen, voneinander unabhängigen Schlüsseln. Die Datei zusammen mit den lokalen Daten aufbewahren. `migrate` spielt die nummerierten SQL-Dateien aus `migrations/` in einer Transaktion ein. Der PostgreSQL-Port ist ausschließlich über `127.0.0.1:5484` erreichbar.
 
 Bei `owner` eine lokale E-Mail-Adresse und zweimal ein Passwort mit 12 bis 128 Zeichen eingeben. Die Eingabe des Passworts bleibt unsichtbar. Es wird keine E-Mail verschickt. Es gibt genau ein Konto. Die Einrichtung ist nur im Terminal möglich.
 

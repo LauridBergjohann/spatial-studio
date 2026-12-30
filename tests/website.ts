@@ -330,7 +330,8 @@ export async function websiteWorkflow({ origin, email, password, draft, stop, re
     await view.reload();
     await expect(view.locator('.summary h2')).toHaveText([titles.de, draft.title.de]);
     await view.getByRole('button', { name: 'atelier', exact: true }).click();
-    await expect(view.locator('.summary h2')).toHaveText(titles.de);
+    await expect(view).toHaveURL(site + '/de/blog?tag=atelier');
+    await expect(view.locator('.summary h2')).toHaveText([titles.de]);
     await screenshot(view, 'blog-filter');
     await view.goto(site + '/de');
     await expect(view.locator('#blog-cards')).toContainText(titles.de);

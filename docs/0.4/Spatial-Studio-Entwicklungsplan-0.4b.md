@@ -2,7 +2,7 @@
 
 **Stand 30. Dezember 2026 · Zielbild und Reihenfolge für Codex**
 
-Aktuell freigegeben ist ausschließlich der [Auftrag für Spatial Studio 0.4b](CODEX-Spatial-Studio-0.4b.md). Die weiteren Etappen geben Orientierung für die Schnittstellen und das Datenmodell. Jede Etappe ab 0.5 erhält einen eigenen Auftrag. Bis einschließlich 0.10 bleiben Anwendung, Datenbank, Medien und Website-Integration lokal. Der geprüfte Studio-Quellcode wird fortlaufend auf GitHub gesichert.
+Aktuell freigegeben ist **0.6** mit [Seiten und Navigation](../0.6/Redaktion.md) sowie [Verlinkung und Vorschau](../0.6/Delivery.md). 0.7 ist der nächste geplante Schritt und wartet auf eine eigene Freigabe. Der [historische Auftrag für Spatial Studio 0.4b](CODEX-Spatial-Studio-0.4b.md) bleibt erhalten. Die weiteren Etappen geben Orientierung für die Schnittstellen und das Datenmodell. Jede Etappe ab 0.5 erhält einen eigenen Auftrag. Bis einschließlich 0.10 bleiben Anwendung, Datenbank, Medien und Website-Integration lokal. Der geprüfte Studio-Quellcode wird fortlaufend auf GitHub gesichert.
 
 ## 1. Zielbild
 
@@ -54,7 +54,7 @@ Die 0.3-Daten sind vollständig zugeordnet. Historische Ausgaben, Medien und Lin
 
 ### 0.5 · Zentrale Mediathek
 
-**Umsetzung** · [Bildworkflow](../0.5/Medien.md), [Typen und überprüfbare Beispiele](../0.5/Profile.md) und [Reviewkorrekturen](../0.5/Review.md). Die vier folgenden Ausbaustufen und der abschließende lokale Gesamttest bleiben Ausblick. Eine Freigabe für Produktion ist damit nicht verbunden.
+**Umsetzung** · [Bildworkflow](../0.5/Medien.md), [Typen und überprüfbare Beispiele](../0.5/Profile.md) und [Reviewkorrekturen](../0.5/Review.md). Die Umsetzung der unmittelbar folgenden Stufe ist unter 0.6 dokumentiert. Eine Freigabe für Produktion ist damit nicht verbunden.
 
 - Gemeinsamer Medienwähler, Upload, Suche, Filter, Sammlungen, Metadaten, Alternativtexte pro Sprache, Rechte, Herkunft, Vorschau und Versionsverlauf. Verwendungen je Datei und logischem Medium mit direktem Sprung zur Fundstelle zeigen.
 - Zuerst Bilder, PDFs und Dokumentseiten. Danach Videos, externe Quellen, GLB, HDR-Umgebungen und zusammengehörige Modellpakete. Originale, bewusst gewählte Alternativen und regenerierbare Ableitungen getrennt behandeln.
@@ -65,6 +65,8 @@ Die 0.3-Daten sind vollständig zugeordnet. Historische Ausgaben, Medien und Lin
 Ein Bild lässt sich an einer Stelle ersetzen. Die übrigen Stellen verwenden die bisherige Fassung. Eine Dokumentvorschau und ein Modellpaket lassen sich versionieren, auf Vollständigkeit prüfen und wiederherstellen.
 
 ### 0.6 · Seiten, Navigation und komfortable Verlinkung
+
+**Umsetzung** · [Architektur und Pilot](../0.6/Seiten.md), [Bearbeitung](../0.6/Redaktion.md), [HTTP-Vertrag](../0.6/Delivery.md). Die Pilotseite und neue Standardseiten verwenden den Abschnittseditor für Text und Bild. Weitere Spezialvorlagen, Videoquellen und Branding folgen erst im nächsten Auftrag.
 
 Vor der Umsetzung den Übergang von `catalog` zu redaktionellen Seiten entwerfen. Der bestehende Identitätsschutz verhindert einen direkten Typwechsel. Die Übernahme muss die bisherige UUID, den Permalink, alle historischen URLs und die Wiederherstellbarkeit früherer Releases erhalten.
 

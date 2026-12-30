@@ -1,6 +1,6 @@
 {
   "name": "spatial-studio",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -16,6 +16,7 @@
     "catalog": "node scripts/catalog.ts",
     "menus": "node --env-file=.env scripts/menus.ts",
     "test:pages": "node tests/pages.ts",
+    "test:tour": "node tests/tour.ts",
     "test:links": "node tests/links.ts",
     "test:site": "node tests/site.ts",
     "test:desk": "node tests/page-desk.ts",

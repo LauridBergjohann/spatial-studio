@@ -229,6 +229,13 @@
     max-width: 660px;
     gap: 12px;
   }
+  .between > input {
+    flex: 1;
+    min-width: 0;
+  }
+  .between > button {
+    flex-shrink: 0;
+  }
   .hits {
     max-height: 23vh;
     overflow: auto;

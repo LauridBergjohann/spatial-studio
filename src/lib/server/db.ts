@@ -8,7 +8,13 @@ export const dir = resolve(
   e.STUDIO_MEDIA_ROOT ??
     resolve(
       '.local',
-      e.STUDIO_DB_PORT === '5483' ? 'studio-05' : e.STUDIO_DB_PORT === '5482' ? 'studio-04b' : database
+      e.STUDIO_DB_PORT === '5484'
+        ? 'studio-06'
+        : e.STUDIO_DB_PORT === '5483'
+          ? 'studio-05'
+          : e.STUDIO_DB_PORT === '5482'
+            ? 'studio-04b'
+            : database
     )
 );
 const mode = e.STUDIO_INSTANCE,
@@ -17,7 +23,7 @@ const test = /^studio_test_[a-f0-9]{12}$/.test(database);
 const base = resolve('.local', database);
 const workRoot = resolve(
   '.local',
-  port === 5483 ? 'studio-05' : port === 5482 ? 'studio-04b' : 'studio'
+  port === 5484 ? 'studio-06' : port === 5483 ? 'studio-05' : port === 5482 ? 'studio-04b' : 'studio'
 );
 function checkRoot() {
   let p = dir;
@@ -44,17 +50,20 @@ export function checkConfig() {
         !e.STUDIO_MEDIA_ROOT ||
         dir !== base ||
         e.PORT === '5181' ||
-        [5481, 5482, 5483].includes(port)
+        [5481, 5482, 5483, 5484].includes(port)
       : database !== 'studio' ||
         (mode === 'rehearsal' &&
           (!e.STUDIO_MEDIA_ROOT ||
             dir === base ||
-            [5481, 5482, 5483].includes(port) ||
+            [5481, 5482, 5483, 5484].includes(port) ||
             e.PORT === '5181'))
   )
     throw Error('Widersprüchliche Testziele');
   if (mode !== 'local' && !/^\d+$/.test(e.STUDIO_SYSTEM_ID ?? '')) throw Error('Testcluster fehlt');
-  if (mode === 'local' && (e.PORT !== '5181' || ![5481, 5482, 5483].includes(port) || dir !== workRoot))
+  if (
+    mode === 'local' &&
+    (e.PORT !== '5181' || ![5481, 5482, 5483, 5484].includes(port) || dir !== workRoot)
+  )
     throw Error('Arbeitsziel prüfen');
   checkRoot();
 }

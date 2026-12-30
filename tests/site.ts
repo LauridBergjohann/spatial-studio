@@ -85,6 +85,19 @@ try {
       [expired.release]
     );
     assert.equal((await user.context.request.get(proof(expired.release))).status(), 404);
+    const ending = await owner(browser);
+    const temporary = await ending.context.request.post('/structure', {
+      headers: { origin },
+      data: { action: 'prepare', selection: [row] }
+    });
+    assert.ok(temporary.ok());
+    const sessionRelease = (await temporary.json()).release;
+    const cookies = await ending.context.cookies();
+    await ending.close();
+    const loggedOut = await browser.newContext({ baseURL: origin });
+    await loggedOut.addCookies(cookies);
+    assert.equal((await loggedOut.request.get(proof(sessionRelease))).status(), 401);
+    await loggedOut.close();
     const b = await candidate(),
       stale = await candidate();
     await post({ action: 'activate', release: b.release });

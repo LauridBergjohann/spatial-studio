@@ -19,7 +19,7 @@ Gekürztes synthetisches Beispiel
 }
 ```
 
-Mit `version: 0` fordert ein historisches Release ausdrücklich den alten Blog-Leseweg und die bisherigen Vorlagen an. Eine fehlende Route im Seitenvertrag liefert 404. Ausfälle sind Fehler. Die Testkopie rendert `standard` aus den gelieferten Abschnitten und `existing` nur bei übereinstimmender technischer ID. Modellseiten benutzen die bereits vorhandenen Modellrouten. Die Testumgebung für die Abnahme von 0.3 bis 0.5 kann ausdrücklich `SPATIAL_STUDIO_CONTRACT=blog-v1` setzen. Im regulären Betrieb bleibt diese Variable ungesetzt.
+Mit `version: 0` fordert ein historisches Release ausdrücklich den alten Blog-Leseweg und die bisherigen Vorlagen an. Eine fehlende Route im Seitenvertrag liefert 404. Ausfälle sind Fehler. Bei der Auslieferung absoluter lokaler Medienadressen in Bild- und Posterfeldern gilt der Ursprung der laufenden Studio-Instanz. Eine Wiederherstellung auf einem anderen Port liest so die eigenen Dateien. Die UUID und die versiegelten Quelldaten bleiben erhalten. Die Testkopie rendert `standard` aus den gelieferten Abschnitten und `existing` nur bei übereinstimmender technischer ID. Modellseiten benutzen die bereits vorhandenen Modellrouten. Die Testumgebung für die Abnahme von 0.3 bis 0.5 kann ausdrücklich `SPATIAL_STUDIO_CONTRACT=blog-v1` setzen. Im regulären Betrieb bleibt diese Variable ungesetzt.
 
 ## Links
 

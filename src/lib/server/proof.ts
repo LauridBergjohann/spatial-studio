@@ -18,10 +18,11 @@ export async function bindProof(c: Client, id: string, owner: string) {
   );
 }
 export async function grant(c: Client, id: string, owner: string) {
+  // The initial draft is based on generation zero, before active_release has a row.
   const r = await c.query(
     `SELECT FROM studio_preview p JOIN session s ON s.id=p.owner_session JOIN releases r ON r.id=p.release_id
  WHERE release_id=$1 AND owner_session=$2 AND p.expires_at>clock_timestamp() AND s."expiresAt">clock_timestamp()
- AND r.digest=release_manifest(r.id) AND r.base_generation=(SELECT generation FROM active_release) FOR SHARE OF p,s`,
+ AND r.digest=release_manifest(r.id) AND r.base_generation=coalesce((SELECT generation FROM active_release),0) FOR SHARE OF p,s`,
     [id, owner]
   );
 
