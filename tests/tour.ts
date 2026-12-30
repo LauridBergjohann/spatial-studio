@@ -165,10 +165,14 @@ try {
   await choose('Unterseite anlegen').click();
   const field = (k: string) => page.locator('.inspector [data-field=' + k + '] :is(input,textarea)');
   await expectUI(field('title')).toHaveValue('');
-  await choose('Text').click();
+  const insert = async (name: string) => {
+    await choose('Section hinzufügen').click();
+    await page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
+  };
+  await insert('Rich Text');
   page.once('dialog', (d) => d.accept('intro'));
   await choose('Anker ändern').click();
-  await choose('Bild').click();
+  await insert('Bild');
   await page.getByLabel('Bild für beide Sprachen', { exact: true }).check();
   const file = Buffer.from(
     await (

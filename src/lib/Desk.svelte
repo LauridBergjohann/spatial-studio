@@ -637,10 +637,18 @@
             </small>{/if}
           <small>Eigener Titel hat Vorrang. Leer lassen für Seitentitel mit Website-Vorlage.</small>
           <label>
-            <input type="checkbox" bind:checked={d.hideSocial} />Vorschaubild beim Teilen ausblenden
+            <input
+              type="checkbox"
+              checked={d.hideSocial ?? false}
+              onchange={(e) => {
+                if (e.currentTarget.checked || Object.hasOwn(JSON.parse(initial), 'hideSocial'))
+                  d.hideSocial = e.currentTarget.checked;
+                else delete d.hideSocial;
+              }}
+            />Vorschaubild beim Teilen ausblenden
           </label>
-          <Field obj={d} field="seoTitle" label="SEO-Titel" {lang} />
-          <Field obj={d} field="seoDescription" label="SEO-Beschreibung" {lang} rows={3} />
+          <Field obj={d} field="seoTitle" optional label="SEO-Titel" {lang} />
+          <Field obj={d} field="seoDescription" optional label="SEO-Beschreibung" {lang} rows={3} />
           {#each [['searchable', 'Interne Suche'], ['sitemap', 'Sitemap'], ['indexable', 'Indexierung']] as f}<label
               class="inline"
             >

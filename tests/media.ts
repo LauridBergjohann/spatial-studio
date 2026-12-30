@@ -353,7 +353,7 @@ try {
   const line = page
     .locator('.difference')
     .filter({ hasText: 'Lichtwechsel' })
-    .filter({ hasText: 'DE · Beitrag · Titelbild' });
+    .filter({ hasText: 'DE · Dokument · Titelbild · /image/src' });
   await line.locator('input').check();
   await shot(page, 'austausch');
   const before = await active();

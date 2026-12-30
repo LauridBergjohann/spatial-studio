@@ -1,16 +1,18 @@
-# Spatial Studio 0.6
+# Spatial Studio 0.7
 
-[**Lokale Abnahme**](docs/0.6/Abnahme.md) · [Seitenübernahme](docs/0.6/Seiten.md) · [Seiten und Navigation](docs/0.6/Redaktion.md) · [Links und Delivery](docs/0.6/Delivery.md) · [Review 0.5](docs/0.6/Review.md)
+Seiten und Beiträge teilen sich einen zweisprachigen Editor für die 16 eingebauten Page Sections. In **Website** lassen sich die globalen Texte und Markenbilder getrennt bearbeiten. Die Vorschau zeigt einen Freigabestand als Ganzes. Beim Aktivieren werden nur ausgewählte Revisionen übernommen.
 
-0.6 ist die aktuelle Etappe. Als Nächstes ist 0.7 mit weiteren Page Sections und globalen Inhalten vorgesehen. Die Freigabe dafür steht aus. Die folgenden historischen Anleitungen für den Blog und die Mediathek bleiben anwendbar, soweit ihr ausdrücklich genannter Datenstand passt.
+[Redaktion](docs/0.7/Rundgang.md) · [Editorarchitektur](docs/0.7/Editor.md) · [Bausteine](docs/0.7/Bausteine.md) · [Globale Inhalte](docs/0.7/Website.md) · [Import](docs/0.7/Import.md) · [Abnahme und Rückweg](docs/0.7/Abnahme.md) · [Korrekturen an 0.6](docs/0.7/Review.md)
+
+[Bisherige Seitenübernahme](docs/0.6/Seiten.md) · [Seiten und Navigation](docs/0.6/Redaktion.md) · [Links und Delivery](docs/0.6/Delivery.md) · [Review 0.5](docs/0.6/Review.md)
 
 [Mediathek und Einzelwechsel](docs/0.5/Medien.md) · [Medienprofile und Grenzen](docs/0.5/Profile.md) · [Korrekturen an 0.4b](docs/0.5/Review.md)
 
 [Abnahmetests](docs/0.4/Abnahme.md) · [Datenmodell und API](docs/0.4/Kern-0.4b.md) · [Übernahme und Rückkehr](docs/0.4/Wechsel.md) · [Plan](docs/0.4/Spatial-Studio-Entwicklungsplan-0.4b.md)
 
-**Bestehende Installation von 0.6** · Mit der passenden lokalen Konfiguration genügen `docker compose up -d --wait` und `npm start`. In der getrennten Website-Kopie `npm run preview:blog` ausführen. Für einen 0.3-Bestand zuerst die Übernahmeanleitung lesen. Keine weitere Owner-Einrichtung und kein erneuter Quellenimport.
+**Bestehende Installation von 0.7** · Mit der passenden lokalen Konfiguration genügen `docker compose up -d --wait` und `npm start`. In der getrennten Website-Kopie `npm run preview:blog` ausführen. Für einen 0.3-Bestand zuerst die Übernahmeanleitung lesen. Keine weitere Owner-Einrichtung und kein erneuter Quellenimport.
 
-Lokale Blogredaktion für Deutsch und Englisch mit SvelteKit, Better Auth, Page Sections 0.14 und PostgreSQL 18. Eine Freigabe aktualisiert beide Sprachen und die Medien gemeinsam. Die lokale Website-Kopie zeigt neue Freigaben nach einem normalen Neuladen. Es gibt keine Verbindung zur produktiven Website.
+Lokale Redaktion für Deutsch und Englisch mit SvelteKit, Better Auth, Page Sections 0.14 und PostgreSQL 18. Eine Freigabe aktualisiert beide Sprachen und die Medien gemeinsam. Die lokale Website-Kopie zeigt neue Freigaben nach einem normalen Neuladen. Es gibt keine Verbindung zur produktiven Website.
 
 Für einen eigenständigen Test ohne Website oder Originalinhalte erzeugt `npm run import:example` einen synthetischen Entwurf mit zwei Bildern. Die folgenden Einrichtungsschritte gelten für eine neue Installation.
 
@@ -27,7 +29,7 @@ npm run migrate
 npm run owner
 ```
 
-`setup` erzeugt einmalig eine private `.env` mit zufälligen, voneinander unabhängigen Schlüsseln. Die Datei zusammen mit den lokalen Daten aufbewahren. `migrate` spielt die nummerierten SQL-Dateien aus `migrations/` in einer Transaktion ein. Der PostgreSQL-Port ist ausschließlich über `127.0.0.1:5484` erreichbar.
+`setup` erzeugt einmalig eine private `.env` mit zufälligen, voneinander unabhängigen Schlüsseln. Die Datei zusammen mit den lokalen Daten aufbewahren. `migrate` spielt die nummerierten SQL-Dateien aus `migrations/` in einer Transaktion ein. Der PostgreSQL-Port ist ausschließlich über `127.0.0.1:5485` erreichbar.
 
 Bei `owner` eine lokale E-Mail-Adresse und zweimal ein Passwort mit 12 bis 128 Zeichen eingeben. Die Eingabe des Passworts bleibt unsichtbar. Es wird keine E-Mail verschickt. Es gibt genau ein Konto. Die Einrichtung ist nur im Terminal möglich.
 
@@ -81,7 +83,7 @@ npm start
 4. Über **JSON** bearbeitest du die ausgewählte Section mit beiden Sprachen. **Zurücksetzen** verwirft den Puffer. **JSON exportieren** lädt den aktuellen Entwurf einschließlich der privaten Bildreferenzen herunter. Die Bilddateien sind separat zu sichern.
 5. Prüfe in einem zweiten Terminal mit `npm run client -- de`, dass der Entwurf fehlt. **Lokal veröffentlichen** prüft und speichert mit einem Klick den aktuell angezeigten Stand. Rufe dieselbe Abfrage sofort wieder auf. Weitere gespeicherte Änderungen sind erst nach der nächsten Freigabe sichtbar.
 
-Zum Beenden im Serverterminal Strg+C drücken. `docker compose stop` stoppt die Datenbank. Das Volume bleibt erhalten. Für eine vollständige Sicherung gehören das Datenbank-Volume, `.local/studio-04b/` und die private Konfiguration zusammen.
+Zum Beenden im Serverterminal Strg+C drücken. `docker compose stop` stoppt die Datenbank. Das Volume bleibt erhalten. Für eine vollständige Sicherung gehören das Datenbank-Volume, `.local/studio-07/` und die private Konfiguration zusammen.
 
 ## Content Delivery API v1
 

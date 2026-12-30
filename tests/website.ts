@@ -299,7 +299,10 @@ export async function websiteWorkflow({ origin, email, password, draft, stop, re
       mimeType: 'image/jpeg',
       buffer: portrait
     });
-    await expect(author.locator('.picture option:checked')).toHaveText('hochformat.jpg');
+    await expect(field('Bild auswählen').locator('option:checked')).toHaveText('hochformat.jpg', {
+      timeout: 30000
+    });
+    await expect(field('Bild dunkel auswählen')).toHaveValue('');
     for (const lang of ['en', 'de'] as const) {
       await button(lang.toUpperCase()).click();
       await field('Überschrift').fill(lang === 'de' ? 'Farbprobe' : 'Colour sample');
