@@ -36,7 +36,7 @@ export function seed(kind: string, assets: Asset[] = []): Fields {
     case 'card':
       return { id, title, itemKey: id };
     case 'feature':
-      return { id, title, icon: 'code', description: pair() };
+      return { id, title, icon: 'brand:svelte', description: pair() };
     case 'entry':
       return { id, headline: pair() };
     case 'chapter':

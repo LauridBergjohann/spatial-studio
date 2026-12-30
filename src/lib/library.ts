@@ -41,6 +41,8 @@ export type Card = {
 export type Listing = { rows: Card[]; count: number; collections: string[]; total: number };
 export type Use = {
   inherited?: string;
+  locator?: string;
+  trail?: string;
   source_file?: string;
   source_version?: number;
   page?: string;

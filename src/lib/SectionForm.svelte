@@ -6,7 +6,9 @@
   import Field from './Field.svelte';
   import Picture from './Picture.svelte';
   import Blocks from './Blocks.svelte';
-  import Actions from './ActionLinks.svelte';
+  import Actions from './Actions.svelte';
+  import Parts from './Parts.svelte';
+  import Grid from './Grid.svelte';
   let {
     section: s,
     lang,
@@ -90,22 +92,29 @@
       {:else if s.type === 'image' && s.image}
         {@render picture(s.image, 'Bild')}
         <Field obj={s.image} field="alt" label="Alt-Text" {lang} />
+        <Options obj={s} fields={{ imageSide: 'side' }} />
+        <Options
+          obj={s.image}
+          fields={{ aspect: 'aspect', objectFit: 'fit', objectPosition: 'position', sizes: 'sizes' }}
+        />
         <Field obj={s} field="description" label="Bildunterschrift" {lang} rows={3} optional />
-      {:else if s.type === 'mediaText' && s.media?.image && s.content}
-        {@render picture(s.media.image, 'Bild')}
-        <Field obj={s.media.image} field="alt" label="Alt-Text" {lang} rows={2} />
-        <label>
-          Bildposition<select bind:value={s.mediaSide}>
-            <option value="left">Links</option><option value="right">Rechts</option>
-          </select>
-        </label>
-        <Blocks {remember} {own} obj={s.content} {lang} />
       {:else if s.type === 'comparison' && s.comparison?.a?.image && s.comparison?.b?.image}
         {const c = $derived(s.comparison)}
         {#each ['a', 'b'] as side}
           {const view = $derived(c[side])}
           <div class="pair">
             {@render picture(view.image, 'Bild ' + side.toUpperCase())}
+            <details>
+              <summary>Bildoptionen</summary><Options
+                obj={view.image}
+                fields={{
+                  aspect: 'aspect',
+                  objectFit: 'fit',
+                  objectPosition: 'position',
+                  sizes: 'sizes'
+                }}
+              />
+            </details>
             <div class="pairfields">
               <Field obj={view} field="label" label="Beschriftung" {lang} />
               <Field obj={view.image} field="alt" label="Alt-Text" {lang} />
@@ -133,10 +142,13 @@
           fields={{ mode: 'mode', objectFit: 'fit', objectPosition: 'position' }}
           {remember}
         />
-      {:else}<small>Weitere Einstellungen siehe Gestaltung.</small>{/if}
+        <Actions obj={s} {own} {lang} {remember} />
+      {:else if s.type === 'grid'}<Grid obj={s} {own} {lang} {assets} {remember} bind:uploading />
+      {:else}
+        {#if s.type === 'panel'}<Blocks obj={s} {own} {lang} {remember} />{/if}
+        <Parts obj={s} kind={s.type} base {own} {lang} {assets} {remember} bind:uploading />
+      {/if}
     {/if}
-
-    {#if s && !layout}<Actions section={s} {own} {lang} />{/if}
 
     {#if !layout}<small>{faults.join(' · ')}</small>{/if}
   </div>{/if}

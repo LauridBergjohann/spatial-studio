@@ -1,3 +1,4 @@
+import { markdown } from './markdown.ts';
 import { predecessor } from '../section-keys.ts';
 import { randomBytes } from 'node:crypto';
 import {
@@ -200,6 +201,22 @@ export function inspect(
     let linked: Item | undefined;
     for (const [name, value] of Object.entries(obj)) {
       const pointer = p + '/' + escapePart(name);
+      if (
+        name === 'body' &&
+        typeof value === 'string' &&
+        obj.format !== 'text' &&
+        (item.kind === 'post' || item.draft.pageSpec)
+      ) {
+        try {
+          result.body = markdown(value, (url, n) => {
+            const a = walk({ href: url }, pointer + '/' + n);
+            return a.href ?? url;
+          });
+        } catch (e) {
+          issue(pointer, 'markdown', (e as Error).message);
+        }
+        continue;
+      }
       if (name === 'href') {
         try {
           const link = parseLink(value, context, l, item.id);
@@ -221,6 +238,27 @@ export function inspect(
             const file = localize(block.preview, l);
             asset(file.fileId, pointer, 'preview', file.mediaId, true);
             result.preview = file;
+          } else if (
+            owner &&
+            link.anchor &&
+            !owner.media &&
+            !owner.image &&
+            block?.media?.kind === 'document'
+          ) {
+            const title = localize(block.title, l);
+            result.preview = {
+              kind: 'document',
+              document: {
+                pages: localize(block.media.document.pages, l),
+                label:
+                  l === 'de'
+                    ? 'Zur Veröffentlichung „' + title + '“'
+                    : 'View publication “' + title + '”',
+                href: result.href,
+                variant: 'compact',
+                mode: 'enter'
+              }
+            };
           }
         } catch (e) {
           issue(
@@ -231,9 +269,19 @@ export function inspect(
         }
         continue;
       }
-      if (typeof value === 'string' && ['src', 'srcDark', 'poster'].includes(name)) {
+      if (
+        typeof value === 'string' &&
+        ['src', 'srcDark', 'poster', 'sourcePdf', 'downloadFile'].includes(name)
+      ) {
         const file = mediaPattern.exec(value)?.[1];
-        if (file) asset(file, pointer, name);
+        if (file) {
+          if (
+            (name === 'sourcePdf' || name === 'downloadFile') &&
+            assets.get(file)?.mime !== 'application/pdf'
+          )
+            issue(pointer, 'pdf', 'PDF erwartet');
+          else asset(file, pointer, name);
+        }
       }
       if (name === 'resourceId') target(String(value), pointer, 'embed', 'resource');
       if (name === 'objectId') target(String(value), pointer, 'embed', 'object');

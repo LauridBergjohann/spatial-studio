@@ -226,7 +226,7 @@ export async function prepare(c: Client, selection: Selection[], options: Option
     function visit(value: unknown, field = '') {
       if (typeof value === 'string') {
         if (field === 'fileId') fileIds.add(value);
-        if (['src', 'srcDark', 'poster'].includes(field)) {
+        if (['src', 'srcDark', 'poster', 'sourcePdf', 'downloadFile'].includes(field)) {
           const id = mediaPattern.exec(value)?.[1];
           if (id) fileIds.add(id);
         }

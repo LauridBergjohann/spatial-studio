@@ -1,29 +1,40 @@
 <script lang="ts">
   import { type Fields, type Locale, localize } from './content.ts';
   import LinkDialog from './LinkDialog.svelte';
-  let { block, lang, own, label }: { block: Fields; lang: Locale; own: string; label: string } =
-    $props();
-  let source = $derived(localize(block.text, lang)),
+  let {
+    block,
+    lang,
+    own,
+    label,
+    field = 'text',
+    single = false
+  }: {
+    field?: string;
+    single?: boolean;
+    block: Fields;
+    lang: Locale;
+    own: string;
+    label: string;
+  } = $props();
+  let source = $derived(localize(block[field], lang)),
     runs: Fields[] = $derived(Array.isArray(source) ? source : [{ type: 'text', text: source ?? '' }]);
   let editing = $state(-2),
     start = $state(0),
     end = $state(0),
     part = $state(-1);
   function write(next: Fields[]) {
-    const prior = block.text;
+    const prior = block[field];
     const both =
       typeof prior === 'object' && !Array.isArray(prior) && prior !== null
         ? prior
         : { de: prior, en: prior };
-    block.text = {
-      ...both,
-      [lang]:
-        next.length === 0
-          ? ''
-          : next.length === 1 && next[0].type === 'text' && Object.keys(next[0]).length === 2
-            ? next[0].text
-            : next
-    };
+    const nextValue =
+      next.length === 0
+        ? ''
+        : next.length === 1 && next[0].type === 'text' && Object.keys(next[0]).length === 2
+          ? next[0].text
+          : next;
+    block[field] = single ? nextValue : { ...both, [lang]: nextValue };
     part = -1;
   }
   function replace(i: number, ...items: Fields[]) {
@@ -77,7 +88,7 @@
         ×
       </button>
     </div>
-  {:else if r.type === 'break'}<small>Zeilenumbruch</small>
+  {:else if r.type === 'break'}<button onclick={() => replace(j)}>Umbruch entfernen</button>
   {:else}
     <label data-field="text">
       {label}{runs.length > 1 ? ' · ' + (j + 1) : ''}
@@ -99,7 +110,11 @@
   {/if}
 {/each}
 <div class="inline">
-  <button onclick={begin}>+ Link</button>
+  <button onclick={begin}>+ Link</button><button
+    onclick={() => write([...runs, { type: 'break' }, { type: 'text', text: '' }])}
+  >
+    + Umbruch
+  </button>
   {#if Array.isArray(source)}<button onclick={() => write([...runs, { type: 'text', text: '' }])}>
       + Text
     </button>{/if}

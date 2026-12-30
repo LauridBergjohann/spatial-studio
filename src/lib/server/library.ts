@@ -5,8 +5,17 @@ import { db, transaction } from './db.ts';
 import { metadata, isPhoto, type Detail, type Listing, type Use } from '../library.ts';
 import { localize, parseDraft, privateUrl, type Fields, type Locale } from '../content.ts';
 import { prepareImage, persistImage, type Prepared } from './media.ts';
-import { freeze, change, identity, requireValue, uuid, type Client, type Item } from './records.ts';
-import { state, prepare, saveBlog, rollback } from './publication.ts';
+import {
+  digest,
+  freeze,
+  change,
+  identity,
+  requireValue,
+  uuid,
+  type Client,
+  type Item
+} from './records.ts';
+import { reindex, state, prepare, saveBlog, rollback } from './publication.ts';
 
 const value = z.string().trim().max(2048),
   pair = z.strictObject({ de: value, en: value }),
@@ -28,6 +37,7 @@ const base = { id: uuid, version: z.int().positive() },
     version: z.int().positive(),
     locale: z.enum(['de', 'en']),
     pointer: z.string().max(1200),
+    locator: z.string().optional(),
     file: z.uuid()
   });
 const command = z.discriminatedUnion('action', [
@@ -194,7 +204,7 @@ export async function detail(c: Client, id: string): Promise<Detail> {
  outputs AS (SELECT release_id,max(generation) generation FROM activations GROUP BY release_id),
  links AS (
  SELECT d.id,d.source_key key,d.kind,r.locale,r.pointer,r.role,d.version,d.draft,r.file_id file,
- 'Entwurf' stage,NULL::uuid release,NULL::bigint generation,d.version IS DISTINCT FROM b.released_version dirty
+ 'Entwurf' stage,NULL::uuid release,NULL::bigint generation,d.version IS DISTINCT FROM (SELECT r.version FROM release_members m JOIN core_revisions r ON r.id=m.revision_id JOIN activations a USING(release_id) WHERE m.document_id=d.id AND a.generation=$2) dirty
  FROM content_refs r JOIN content_items d ON r.source_id=d.id LEFT JOIN documents b ON d.source_key=b.id
  WHERE revision_id IS NULL AND r.file_id IN(SELECT id FROM related)
  UNION ALL SELECT d.id,d.source_key,d.kind,p.locale,p.pointer||r.pointer,r.role,d.version,d.draft,r.file_id,
@@ -217,15 +227,19 @@ export async function detail(c: Client, id: string): Promise<Detail> {
   const posts = new Map(
     (
       await c.query(
-        `SELECT d.id,d.draft,o.payload,o.locale FROM content_items d LEFT JOIN release_outputs o ON o.document_id=d.id AND o.release_id=(SELECT release_id FROM activations WHERE generation=$1) WHERE d.kind='post' AND d.id=ANY($2)`,
+        `SELECT d.id,d.draft,o.payload,o.locale FROM content_items d LEFT JOIN release_outputs o ON o.document_id=d.id AND o.release_id=(SELECT release_id FROM activations WHERE generation=$1) WHERE d.kind IN ('post','page','catalog','menu') AND d.id=ANY($2)`,
         [generation, [...new Set(uses.map((u) => u.id))]]
       )
     ).rows.map((r) => [r.id + ':' + r.locale, r])
   );
   for (const use of uses) {
-    if (use.kind !== 'post' || use.stage !== 'Entwurf' || use.role !== 'src') continue;
+    if (use.stage !== 'Entwurf') continue;
     const row = posts.get(use.id + ':' + use.locale);
     if (!row) continue;
+    const draft = localize(row.draft, use.locale);
+    Object.assign(use, locate(draft, use.pointer));
+    use.dirty = !row.payload || use.dirty;
+    if (use.role !== 'src') continue;
     const path: string[] = use.pointer.split('/').slice(1, -1);
     const get = (o: any) => path.reduce((v, k) => v?.[k], o);
     const img = get(localize(row.draft, use.locale));
@@ -243,6 +257,20 @@ export async function detail(c: Client, id: string): Promise<Detail> {
     meta: m.draft.meta ?? metadata()
   };
 }
+function locate(draft: Fields, pointer: string) {
+  const ids: string[] = [],
+    trail: string[] = [];
+  let node = draft;
+  for (const part of pointer.split('/').slice(1)) {
+    node = node?.[part];
+    if (node && typeof node === 'object' && !Array.isArray(node)) {
+      const id = node._key ?? node.id;
+      ids.push(id ? '@' + id : part);
+      if (id) trail.push(String(node.title || node.label || node.id || node.type || +part + 1));
+    } else ids.push(part);
+  }
+  return { locator: digest(ids), trail: trail.join(' → ') };
+}
 function replaceAt(
   draft: Fields,
   p: Pick<Use, 'pointer' | 'locale' | 'file'>,
@@ -254,7 +282,10 @@ function replaceAt(
     .split('/')
     .map((k) => k.replaceAll('~1', '/').replaceAll('~0', '~'));
   const field = parts.pop()!;
-  requireValue(['src', 'srcDark'].includes(field), 'Nur direkte Bildfelder');
+  requireValue(
+    ['src', 'srcDark', 'poster', 'sourcePdf', 'downloadFile'].includes(field),
+    'Nur direkte Medienfelder'
+  );
   let node = draft,
     localized = false;
   for (const part of parts) {
@@ -303,16 +334,27 @@ export async function commandFor(input: unknown) {
           [op.file, m.id]
         )
       ).rows[0];
-      requireValue(file && isPhoto(file.mime), 'Datei gesperrt oder archiviert');
+      requireValue(
+        file &&
+          (isPhoto(file.mime) ||
+            ['application/pdf', 'video/mp4', 'video/webm', 'text/vtt'].includes(file.mime)),
+        'Datei gesperrt oder archiviert'
+      );
       const selection = [];
       for (const id of [...new Set(op.picks.map((x) => x.id))].sort()) {
-        const b = (
+        const current = (
           await c.query(
-            "SELECT b.* FROM documents b JOIN content_items i ON i.source_key=b.id WHERE i.kind='post' AND i.id=$1 FOR UPDATE OF b",
-            [id]
+            `SELECT d.*,r.version released_version FROM content_items d LEFT JOIN release_members m ON m.document_id=d.id AND m.release_id=$2 LEFT JOIN core_revisions r ON r.id=m.revision_id WHERE d.id=$1 AND d.kind IN ('post','page','catalog','menu') FOR UPDATE OF d`,
+            [id, (await state(c)).release_id]
           )
         ).rows[0];
-        requireValue(b, 'Unbekannter Blogbeitrag');
+        requireValue(current && !current.archived_at, 'Unbekanntes Dokument');
+        const b =
+          current.kind === 'post'
+            ? (await c.query('SELECT * FROM documents WHERE id=$1 FOR UPDATE', [current.source_key]))
+                .rows[0]
+            : current;
+        requireValue(b && b.version === current.version, 'Version geändert');
         const picks = op.picks.filter((p) => p.id === id);
         requireValue(
           picks.every((p) => p.version === b.version),
@@ -320,7 +362,7 @@ export async function commandFor(input: unknown) {
         );
         requireValue(
           !op.review || b.version === b.released_version,
-          'Andere Entwurfsänderungen. Bitte einzeln im Blogeditor prüfen.'
+          'Andere Entwurfsänderungen. Bitte einzeln im Dokument prüfen.'
         );
         for (const p of picks) {
           requireValue(
@@ -333,7 +375,18 @@ export async function commandFor(input: unknown) {
               ).rowCount,
             'Auswahl veraltet'
           );
+          requireValue(
+            (p.locator || b !== current) &&
+              (!p.locator || locate(localize(b.draft, p.locale), p.pointer).locator === p.locator),
+            'Verwendung verschoben. Auswahl erneut prüfen.'
+          );
           replaceAt(b.draft, p, file.id, op.adopt);
+        }
+        if (current.kind !== 'post') {
+          const updated = await change(c, current, b.draft);
+          await reindex(c, updated);
+          selection.push({ id, version: updated.version });
+          continue;
         }
         const draft = parseDraft(b.draft);
         await c.query('UPDATE documents SET draft=$2,version=version+1,updated_at=now() WHERE id=$1', [

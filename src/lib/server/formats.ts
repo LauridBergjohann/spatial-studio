@@ -80,6 +80,35 @@ export async function prepareFile(f: File): Promise<{ image: Prepared; spec: Fie
       spec.pages > 0 && spec.pages <= 5000 && /^Encrypted:\s+no/m.test(stdout),
       'PDF verschlüsselt oder Seitenzahl ungültig'
     );
+  } else if (ext === 'vtt') {
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(data).replaceAll('\r\n', '\n');
+    requireValue(
+      data.length <= 1024 * 1024 &&
+        /^WEBVTT[^\n]*\n\n/.test(text) &&
+        !/[<>\0]/.test(text.replaceAll('-->', '')),
+      'WebVTT ohne Markup wählen'
+    );
+    let cues = 0;
+    for (const cue of text
+      .trim()
+      .split(/\n{2,}/)
+      .slice(1)) {
+      const lines = cue.split('\n'),
+        i = lines[0].includes('-->') ? 0 : 1;
+      const times = lines[i]?.split(/\s+-->\s+/);
+      const seconds = (s: string) => s.split(':').reduce((n, x) => n * 60 + Number(x), 0);
+      requireValue(
+        times?.length === 2 &&
+          times.every((t) => /^(?:\d{2,}:)?[0-5]\d:[0-5]\d\.\d{3}$/.test(t)) &&
+          seconds(times[1]) > seconds(times[0]) &&
+          lines[i + 1]?.trim(),
+        'WebVTT · Zeit und Text prüfen'
+      );
+      cues++;
+    }
+    requireValue(cues > 0, 'Untertitel fehlen');
+    mime = 'text/vtt';
+    spec.cues = cues;
   } else if (ext === 'mp4' || ext === 'webm') {
     const v = video(data, ext);
     mime = v.mime;

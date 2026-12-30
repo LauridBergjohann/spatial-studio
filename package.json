@@ -50,6 +50,7 @@
     "@lucide/svelte": "1.96.0",
     "@page-sections/core": "0.14.0",
     "@page-sections/svelte": "0.14.0",
+    "markdown-it": "15.2.2",
     "better-auth": "1.7.32",
     "pg": "8.23.1",
     "sharp": "0.35.6",

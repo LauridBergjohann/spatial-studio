@@ -1,10 +1,9 @@
 import { validatePage } from '@page-sections/core/validation';
 import { extractSectionText } from '@page-sections/core';
-import { mediaPattern, resolveSections, type Fields, type Locale } from '../content.ts';
+import { resolveSections, type Fields, type Locale } from '../content.ts';
 import { href, type Paths } from '../routes.ts';
 import { requireValue, type Item } from './records.ts';
-import { project, type Usage, type AssetRow } from './posts.ts';
-import { isPhoto } from '../library.ts';
+import { delivery, type Usage, type AssetRow } from './posts.ts';
 
 export function pageOutput(
   item: Item,
@@ -46,27 +45,11 @@ export function pageOutput(
   };
   if (!standard) return { payload };
   requireValue(doc.sections.length > 0, name + 'Abschnitt fehlt');
+  for (const key of ['pageTitle', 'bodySpacing', 'bodyLayout'])
+    if (doc[key] !== undefined) payload[key] = doc[key];
   const sections = resolveSections(doc.sections, l, true, true);
   const error = validatePage({ title: doc.title, sections })[0];
   requireValue(!error, name + error?.path.join('.') + ' · ' + error?.code);
-  payload.sections = project(sections);
-  function photos(o: Fields, pointer: string) {
-    if (!o || typeof o !== 'object') return;
-    for (const [k, v] of Object.entries(o)) {
-      if (k === 'src' || k === 'srcDark') {
-        // Only a declared image role can grant public access.
-        const id = mediaPattern.exec(v)?.[1];
-        const f = id && assets.get(id);
-        requireValue(f && isPhoto(f.mime) && !f.blocked_at, name + 'Bild fehlt');
-        visible.push({ pointer: pointer + '/' + k, role: k, file: id!, medium: f.media_id });
-        o[k] = process.env.ORIGIN + '/media/' + id;
-        if (k === 'src') {
-          o.width = f.width;
-          o.height = f.height;
-        }
-      } else photos(v, pointer + '/' + k);
-    }
-  }
-  photos(payload.sections, '/sections');
+  payload.sections = delivery(sections, 'section[]', '/sections', assets, visible);
   return { payload, search: extractSectionText(sections, { code: true }) };
 }

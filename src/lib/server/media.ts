@@ -103,9 +103,12 @@ export async function imageResponse(id: string, published: boolean, request?: Re
       'Cache-Control': 'private, no-store',
       'Content-Length': String(body.length)
     });
+    if (published && ['text/vtt', 'video/mp4', 'video/webm'].includes(asset.mime))
+      headers.set('Access-Control-Allow-Origin', process.env.WEBSITE_ORIGIN!);
     if (
-      asset.mime === 'image/vnd.radiance' ||
-      (!asset.mime.startsWith('image/') && !asset.mime.startsWith('video/'))
+      asset.mime !== 'text/vtt' &&
+      (asset.mime === 'image/vnd.radiance' ||
+        (!asset.mime.startsWith('image/') && !asset.mime.startsWith('video/')))
     ) {
       const extension =
         asset.mime === 'application/pdf'

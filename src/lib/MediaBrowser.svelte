@@ -33,12 +33,14 @@
     close,
     lang = 'de',
     field = '',
+    profile = 'image',
     current = ''
   }: {
     pick?: (a: Asset) => void;
     close?: () => void;
     lang?: Locale;
     field?: string;
+    profile?: string;
     current?: string;
   } = $props();
   let q = $state(''),
@@ -85,9 +87,10 @@
     uses.filter(
       (u) =>
         u.stage === 'Entwurf' &&
-        u.kind === 'post' &&
+        ['post', 'page', 'catalog', 'menu'].includes(u.kind) &&
+        !!u.locator &&
         u.file !== file &&
-        ['src', 'srcDark'].includes(u.role)
+        ['src', 'srcDark', 'poster', 'sourcePdf', 'downloadFile'].includes(u.role)
     )
   );
   let dirty = $derived(
@@ -141,7 +144,7 @@
       collection,
       usage,
       status: pick ? 'pick' : status,
-      mime: pick ? 'image' : mime,
+      mime: pick ? profile : mime,
       order,
       offset: String(offset)
     });
@@ -212,8 +215,15 @@
     show = filters = false;
     tick().then(() => trigger?.focus());
   }
+  function matches(mime: string) {
+    return profile === 'image'
+      ? isPhoto(mime)
+      : profile === 'video'
+        ? ['video/mp4', 'video/webm'].includes(mime)
+        : mime === profile;
+  }
   function choose(v: FileVersion) {
-    if (pick && detail)
+    if (pick && detail && matches(v.mime))
       pick({
         id: v.id,
         mime: v.mime,
@@ -338,8 +348,14 @@
     hidden
     bind:this={input}
     accept={pick
-      ? 'image/png,image/webp,image/jpeg'
-      : 'image/png,image/webp,image/jpeg,.pdf,.mp4,.webm,.glb,.hdr,.json'}
+      ? profile === 'image'
+        ? 'image/png,image/webp,image/jpeg'
+        : profile === 'video'
+          ? '.mp4,.webm'
+          : profile === 'text/vtt'
+            ? '.vtt'
+            : '.pdf'
+      : 'image/png,image/webp,image/jpeg,.pdf,.mp4,.webm,.vtt,.glb,.hdr,.json'}
     aria-label="Datei hochladen"
     onchange={() => send(input)}
   />
@@ -348,14 +364,20 @@
     hidden
     bind:this={repeat}
     accept={pick
-      ? 'image/png,image/webp,image/jpeg'
-      : 'image/png,image/webp,image/jpeg,.pdf,.mp4,.webm,.glb,.hdr,.json'}
+      ? profile === 'image'
+        ? 'image/png,image/webp,image/jpeg'
+        : profile === 'video'
+          ? '.mp4,.webm'
+          : profile === 'text/vtt'
+            ? '.vtt'
+            : '.pdf'
+      : 'image/png,image/webp,image/jpeg,.pdf,.mp4,.webm,.vtt,.glb,.hdr,.json'}
     aria-label="Neue Dateiversion"
     onchange={() => send(repeat, true)}
   />
   <div class="libhead between">
     <div class="inline">
-      <h1>{pick ? 'Bild auswählen' : 'Medien'}</h1>
+      <h1>{pick ? (profile === 'image' ? 'Bild auswählen' : 'Datei auswählen') : 'Medien'}</h1>
       {#if pick}<span class="sub">{field} · {lang.toUpperCase()}</span>{/if}
     </div>
     <div class="inline">
@@ -678,7 +700,9 @@
           {#if pick}
             <button
               class="primary sticky"
-              disabled={!version.allowed || detail.archived}
+              disabled={!version.allowed ||
+                detail.archived ||
+                (pick !== undefined && !matches(version.mime))}
               onclick={() => version && choose(version)}
             >
               V{version.n} übernehmen
@@ -725,10 +749,23 @@
                 {u.page ? ' · PDF V' + u.source_version + ' / S. ' + u.page : ''}
                 {!u.allowed ? '· Gesperrt' : ''}
               </small>
-              <strong>{u.label}</strong><small>{u.section ?? 'Dokument'} · {u.pointer}</small>
+              <strong>{u.label}</strong><small>{u.trail || u.section || 'Dokument'} · {u.pointer}</small>
               {#if u.kind === 'post'}<a
                   class="link"
                   href={'/editor/' + u.key + '?locale=' + u.locale + '&section=' + (u.section ?? '')}
+                >
+                  Zum Entwurf ↗
+                </a>{:else if ['catalog', 'page', 'menu'].includes(u.kind)}<a
+                  class="link"
+                  href={(u.kind === 'menu' ? '/website' : '/seiten') +
+                    '?id=' +
+                    u.id +
+                    '&lang=' +
+                    u.locale +
+                    '&section=' +
+                    (u.section ?? '') +
+                    '&field=' +
+                    encodeURIComponent(u.pointer)}
                 >
                   Zum Entwurf ↗
                 </a>{/if}
@@ -779,7 +816,8 @@
               /><span class="mini photo">{@render thumb(file, version.mime, true)}</span>
               <span>
                 <strong>{u.label}</strong><small>
-                  {u.locale.toUpperCase()} · {u.section ?? 'Beitrag'} · {role(u)} · V{u.n} → V{version.n}
+                  {u.locale.toUpperCase()} · {u.trail || u.section || 'Dokument'} · {role(u)} · {u.pointer}
+                  · V{u.n} → V{version.n}
                 </small>{#if u.inherited !== undefined}<small>
                     Geerbt · {u.inherited || '–'} → {adopt && selected.includes(u)
                       ? meta.alt[u.locale] || 'fehlt'

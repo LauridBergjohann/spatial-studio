@@ -42,8 +42,8 @@
         {#each options as [type, m]}<button
             aria-label={m.label.de}
             onclick={() => {
-              close();
               insert(type);
+              close();
             }}
           >
             <span aria-hidden="true">{m.symbol}</span><b>{m.label.de}</b><small>{m.about}</small>

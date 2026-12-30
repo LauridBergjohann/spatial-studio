@@ -5,8 +5,67 @@ import type { Stored } from './media.ts';
 import { searchBody } from './search-body.ts';
 
 import { output } from '../catalogue.ts';
-export function project(obj: any) {
-  return output(obj, Array.isArray(obj) ? 'section[]' : 'art');
+import { isPhoto } from '../library.ts';
+// Resolve concrete files only at fields selected by the typed projection.
+// The reference index can contain more files (e.g. original PDF sources).
+export function delivery(
+  value: unknown,
+  kind: string,
+  base: string,
+  assets: Map<string, AssetRow>,
+  files: Usage[]
+) {
+  const dimensions = new Map<Fields, AssetRow>();
+  const clean = output(value, kind, base, (role, v, p, parent) => {
+    const download = role === 'href' && p.endsWith('/document/href') && mediaPattern.test(v);
+    if (!download && !['photo', 'dark', 'paper', 'poster', 'movie', 'captions'].includes(role)) return v;
+    const id = typeof v === 'string' && mediaPattern.exec(v)?.[1];
+    if (!id && role === 'movie') {
+      const u = typeof v === 'string' && URL.parse(v);
+      requireValue(
+        u && u.protocol === 'https:' && !u.username && !u.password,
+        p + ' · Video über HTTPS oder aus Medien wählen'
+      );
+      if (parent.provider === 'youtube')
+        requireValue(
+          /^(www\.)?(youtube\.com|youtube-nocookie\.com|youtu\.be)$/.test(u.hostname),
+          p + ' · YouTube-Adresse prüfen'
+        );
+      return v;
+    }
+    const a = id && assets.get(id);
+    requireValue(a && !a.blocked_at, p + ' · Datei fehlt oder gesperrt');
+    const valid = download
+      ? a.mime === 'application/pdf'
+      : role === 'captions'
+        ? a.mime === 'text/vtt'
+        : role === 'movie'
+          ? parent.provider !== 'youtube' && ['video/webm', 'video/mp4'].includes(a.mime)
+          : isPhoto(a.mime);
+    requireValue(valid, p + ' · Unpassendes Medienprofil');
+    if (['photo', 'paper', 'movie'].includes(role)) dimensions.set(parent, a);
+    files.push({
+      pointer: p,
+      role: download
+        ? 'download'
+        : role === 'movie'
+          ? 'video'
+          : role === 'captions'
+            ? 'captions'
+            : role === 'paper'
+              ? 'page'
+              : p.split('/').at(-1)!,
+      file: id as string,
+      medium: a.media_id
+    });
+    return process.env.ORIGIN + '/media/' + id;
+  });
+  for (const [o, file] of dimensions)
+    if (file.width && file.height) {
+      o.width = file.width;
+      o.height = file.height;
+    }
+  return clean;
 }
 export type AssetRow = Stored & {
   media_id: string;
@@ -20,32 +79,12 @@ export function postOutput(raw: Fields, lang: Locale, assets: Map<string, AssetR
   const draft = parseDraft(raw);
   const post = resolvePost(draft, lang);
   requireValue(Date.parse(draft.publishedAt) <= Date.now(), 'Beitragsdatum liegt in der Zukunft.');
-  post.image = project(post.image);
-  post.sections = project(post.sections);
+  post.image = delivery(post.image, 'art', '/image', assets, files);
+  post.sections = delivery(post.sections, 'section[]', '/sections', assets, files);
   const words =
     extractSectionText(post.sections, { code: true }).match(/[\p{L}\p{N}]+(?:[.’'-][\p{L}\p{N}]+)*/gu)
       ?.length ?? 0;
-  function prepare(obj: Fields, pointer: string) {
-    for (const [key, value] of Object.entries(obj)) {
-      const p = pointer + '/' + key;
-      if (value && typeof value === 'object') prepare(value, p);
-      if (key !== 'src' && key !== 'srcDark') continue;
-      const id = mediaPattern.exec(value)?.[1];
-      const file = id && assets.get(id);
-      requireValue(
-        file && ['image/png', 'image/jpeg', 'image/webp'].includes(file.mime) && !file.blocked_at,
-        p + ' · Bild fehlt oder gesperrt'
-      );
-      files.push({ pointer: p, role: key, file: id!, medium: file.media_id });
-      if (key === 'src') {
-        obj.width = file.width;
-        obj.height = file.height;
-      }
-      obj[key] = process.env.ORIGIN + '/media/' + id;
-    }
-  }
-  prepare(post.image, '/image');
-  prepare(post.sections, '/sections');
+
   return {
     payload: {
       ...post,

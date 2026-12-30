@@ -1,6 +1,6 @@
 import type { SectionData } from '@page-sections/core';
 import { validateSections } from '@page-sections/core/validation';
-import { catalogue } from './catalogue.ts';
+import { catalogue, output } from './catalogue.ts';
 import { z } from 'zod';
 
 export const locales = ['de', 'en'] as const;
@@ -120,10 +120,12 @@ function checkTree(value: any, path: string, strict: boolean, page = false) {
     const field = path + '.' + key;
     if (
       ['src', 'srcDark', 'poster'].includes(key) &&
-      (typeof item !== 'string' || !mediaPattern.test(item))
+      (typeof item !== 'string' ||
+        (!mediaPattern.test(item) &&
+          !(key === 'src' && /\.video$/.test(path) && /^https:\/\//.test(item))))
     )
-      throw new ContentError(field + ' · Studiobild auswählen');
-    if (['__proto__', 'prototype', 'constructor', 'srcset', 'video'].includes(key))
+      throw new ContentError(field + ' · Studiomedium auswählen');
+    if (['__proto__', 'prototype', 'constructor', 'srcset'].includes(key))
       throw new ContentError(field + ' · In Studio nicht unterstützt');
     if (
       key === 'href' &&
@@ -132,13 +134,17 @@ function checkTree(value: any, path: string, strict: boolean, page = false) {
         /[\\\s\u0000-\u001f]/.test(item))
     )
       throw new ContentError(field + ' · Unzulässiger Link');
-    if (
-      key === 'body' &&
-      typeof item === 'string' &&
-      value.format !== 'text' &&
-      /!\s*\[|\]\s*\(|\]\s*:/.test(item)
-    )
-      throw new ContentError(field + ' · Bilder und Links als strukturierte Felder anlegen');
+    if (key === 'categories' && Array.isArray(item))
+      for (const cat of item)
+        if (!/^#[a-f0-9]{6}$/i.test(cat?.color)) throw new ContentError(field + ' · Farbe prüfen');
+    if (key === 'initialItemKey' && !value.list?.some((x: Fields) => (x.itemKey ?? x.id) === item))
+      throw new ContentError(field + ' · Anfangskarte fehlt');
+    if (Array.isArray(item) && ['events', 'categories', 'list', 'items', 'blocks'].includes(key)) {
+      const ids = item.flatMap((x) => (x?.id ? [x.id] : [])),
+        keys = item.flatMap((x) => (x?.itemKey ? [x.itemKey] : []));
+      if (new Set(ids).size !== ids.length || new Set(keys).size !== keys.length)
+        throw new ContentError(field + ' · Doppelte Kennung');
+    }
     if (key === 'style') {
       const v = item as Fields;
       if (
@@ -214,6 +220,10 @@ export function resolveSections(
   const decoration: Fields[] = [];
   function display(v: any) {
     if (!v || typeof v !== 'object') return;
+    if (v.kind === 'document' && v.document?.downloadFile && v.document.download) {
+      if (!mediaPattern.test(v.document.downloadFile)) throw new ContentError('PDF-Download prüfen');
+      v.document.href = v.document.downloadFile;
+    }
     if (v.decorative === true && v.src) {
       decoration.push(v);
       v.alt = 'Dekoration';
@@ -241,17 +251,12 @@ export function resolveSections(
     if (!supported.has(s.type))
       throw new ContentError(path + '.type · Kein Studio-Renderer für ' + s.type);
     if (!id.safeParse(s.id).success) throw new ContentError(path + '.id · Ungültige ID');
-    checkTree(s, path, strict, page);
-    if (strict && s.type === 'heading' && !s.headline?.trim())
+    checkTree(output(s, 'section', path), path, strict, page);
+    if (strict && s.type === 'heading' && !(s.headline ?? (page ? s.title : ''))?.trim())
       throw new ContentError(path + '.headline · Überschrift fehlt');
-    if (
-      s.type === 'mediaText' &&
-      ((!s.content && !s.introduction && !s.introductionContent) || s.media?.kind !== 'image')
-    )
-      throw new ContentError(path + ' · Bild und Text erforderlich');
   });
   for (const image of decoration) image.alt = '';
-  return rows;
+  return output(rows, 'section[]');
 }
 export function resolvePost(d: Draft, lang: Locale) {
   const { title, description, image, publishedAt, tags, projectIds } = localize(d, lang);
@@ -277,7 +282,7 @@ export function resolvePost(d: Draft, lang: Locale) {
       Date.parse(publishedAt), 'Änderungsdatum muss nach dem Beitragsdatum liegen');
   if (image.decorative === true) image.alt = 'Dekoration';
   require(image.alt.trim(), 'Alt-Text des Titelbilds fehlt');
-  checkTree(image, lang.toUpperCase() + ' · Titelbild', true);
+  checkTree(output(image, 'art'), lang.toUpperCase() + ' · Titelbild', true);
   if (image.decorative === true) image.alt = '';
   require(d.sections.length, 'Mindestens eine Section erforderlich');
   return {
