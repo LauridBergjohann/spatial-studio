@@ -59,7 +59,7 @@ export async function redeem(token: string, l: Locale, path: string | null) {
     const rows = await c.query(
       `SELECT m.kind,r.path,o.payload,o.image_mime FROM release_outputs o JOIN release_members m USING(release_id,document_id)
  LEFT JOIN release_routes r USING(release_id,document_id,locale)
- WHERE o.release_id=$1 AND o.locale=$2 AND (m.kind IN ('post','menu') OR r.path=$3)
+ WHERE o.release_id=$1 AND o.locale=$2 AND (m.kind IN ('post','menu') OR r.path=$3 OR ($3 IN ('werkstatt','workshop') AND o.payload->>'id'='vw-t3-california'))
  ORDER BY o.article_date DESC,o.payload->>'id' COLLATE "C"`,
       [t.release_id, l, path]
     );

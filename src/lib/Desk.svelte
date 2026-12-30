@@ -5,6 +5,7 @@
   import { type Fields, type Locale, locales, status, trans } from './content.ts';
   import { sectionOf, move } from './editor.ts';
   import { slugFor, href } from './routes.ts';
+  import { slots, slotError } from './slots.ts';
   import Field from './Field.svelte';
   import { Sections } from '@page-sections/svelte';
   import '@page-sections/svelte/styles.css';
@@ -387,6 +388,18 @@
         {#if menus}
           <PanelMenu doc={d} {rows} {lang} icons={list.icons} />
         {:else if standard}
+          {#if d.sectionSpec && current.kind === 'catalog' && slots[current.source_key]}
+            <article>
+              <b>Website-Darstellung · {slots[current.source_key]}</b>
+              <small>
+                Szene und Modellkatalog bleiben Aufgaben der Website. Abschnittsrollen und feste Routen
+                werden vor der Freigabe geprüft.
+              </small>
+              {#if slotError(current.source_key, d.sections)}<p role="alert">
+                  {slotError(current.source_key, d.sections)}
+                </p>{/if}
+            </article>
+          {/if}
           <div class="between">
             <History bind:this={historyControl} rows={d.sections} {selected} choose={focusSection} />
             <button onclick={() => (quick = !quick)}>{quick ? 'Formular' : 'Schnellansicht'}</button>
@@ -615,6 +628,13 @@
         {/each}
         <details>
           <summary>SEO & Auffindbarkeit</summary>
+          {#if d.pageTitle}<small>
+              Frühere Titelangabe · {typeof d.pageTitle === 'string' ? d.pageTitle : d.pageTitle[lang]}.
+              Die SEO-Vorgabe und die Hauptposition sind maßgeblich.
+            </small>{/if}
+          {#if d.bodyLayout || d.bodySpacing}<small>
+              Seitenrahmen · {d.bodyLayout} / {d.bodySpacing}
+            </small>{/if}
           <small>Eigener Titel hat Vorrang. Leer lassen für Seitentitel mit Website-Vorlage.</small>
           <label>
             <input type="checkbox" bind:checked={d.hideSocial} />Vorschaubild beim Teilen ausblenden

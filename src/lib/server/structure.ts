@@ -1,3 +1,4 @@
+import { slots } from '../slots.ts';
 import { verify } from './website.ts';
 import { sectionKeys } from '../section-keys.ts';
 import { isDeepStrictEqual as same } from 'node:util';
@@ -344,6 +345,8 @@ export async function edit(c: Client, q: Fields) {
   const pos = next.position,
     prev = d.position;
   requireValue(!!pos.home === !!prev.home, 'Startseite ist geschützt');
+  if (item.kind === 'catalog' && d.sectionSpec && slots[item.source_key])
+    requireValue(same(pos, prev), 'Feste Website-Route für ' + item.source_key);
   if (d.template !== 'standard') {
     requireValue(same(pos, prev), 'Bestehende Spezialroute ist geschützt');
     next.sections = d.sections;

@@ -1,5 +1,6 @@
 import { validatePage } from '@page-sections/core/validation';
-import { extractSectionText } from '@page-sections/core';
+import { searchBody } from './search-body.ts';
+import { slotError } from '../slots.ts';
 import { resolveSections, type Fields, type Locale } from '../content.ts';
 import { href, type Paths } from '../routes.ts';
 import { requireValue, type Item } from './records.ts';
@@ -49,9 +50,24 @@ export function pageOutput(
   requireValue(doc.sections.length > 0, name + 'Abschnitt fehlt');
   for (const key of ['pageTitle', 'bodySpacing', 'bodyLayout'])
     if (doc[key] !== undefined) payload[key] = doc[key];
+  const mismatch =
+    item.kind === 'catalog' && doc.sectionSpec ? slotError(item.source_key, doc.sections) : '';
+  requireValue(!mismatch, name + mismatch);
   const sections = resolveSections(doc.sections, l, true, true);
   const error = validatePage({ title: doc.title, sections })[0];
   requireValue(!error, name + error?.path.join('.') + ' · ' + error?.code);
   payload.sections = delivery(sections, 'section[]', '/sections', assets, visible);
-  return { payload, search: extractSectionText(sections, { code: true }) };
+  if (doc.sectionSpec) {
+    // Preserve catalogue order for equal search scores after leaving the legacy file reader.
+    if (Number.isSafeInteger(doc.rank)) payload.searchOrder = doc.rank;
+    const first = payload.sections
+      .map((s: Fields) =>
+        s.type === 'mediaText' && s.media.kind === 'document'
+          ? s.media.document.pages[0]?.src
+          : s.image?.src
+      )
+      .find(Boolean);
+    if (first) payload.searchImage = first;
+  }
+  return { payload, search: searchBody(sections) };
 }

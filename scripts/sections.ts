@@ -282,6 +282,11 @@ async function run(c: Client) {
     )
   ).rows;
   const jobs: Fields[] = (await c.query('select * from section_imports')).rows;
+  const current = (
+    await c.query('select document_id, revision_id from release_members where release_id=$1', [
+      before.release_id
+    ])
+  ).rows;
   const work = keys.map((key) => {
     const doc = json('pages/' + key + '.page'),
       item = rows.find((x) => x.source_key === key)!;
@@ -310,6 +315,8 @@ async function run(c: Client) {
         hash,
         status,
         old: old?.signature,
+        revision: current.find((x) => x.document_id === item.id)?.revision_id,
+        ...(plan || status === 'conflict' ? { comparison: { current: item.draft, source: doc } } : {}),
         source: doc.sections.map((s: Fields) => [s.type, s.id]),
         media,
         slugs: doc.slugs

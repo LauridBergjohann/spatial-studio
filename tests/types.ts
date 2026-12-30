@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { slotError, slots } from '../src/lib/slots.ts';
 import { samples } from './samples.ts';
 import { copySection, clone, translated } from '../src/lib/document.ts';
 import { resolveSections, locales } from '../src/lib/content.ts';
@@ -29,3 +30,22 @@ for (const s of samples(id))
       if (s.type === 'carousel') assert.equal(result[0].initialItemKey, s.list[1].itemKey);
     }
   });
+
+test('technical templates reject missing or displaced roles and reserved anchors', () => {
+  for (const id of Object.keys(slots)) assert.ok(slotError(id, []));
+  const start = [
+    { id: 'desk', type: 'heading' },
+    { id: 'welcome', type: 'heading' }
+  ];
+  assert.equal(slotError('home', start), '');
+  assert.ok(slotError('home', start.reverse()));
+  const intro = { type: 'richText', id: 'brick-design-intro' };
+  assert.equal(slotError('brick-design', [intro]), '');
+  assert.ok(slotError('brick-design', [intro, { type: 'code', id: 'brick-builds' }]));
+  assert.ok(
+    slotError('model-making', [
+      { id: 'model-making-intro', type: 'heading' },
+      { id: 'model-topics', type: 'cardGrid', list: [] }
+    ])
+  );
+});
