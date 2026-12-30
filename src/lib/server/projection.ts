@@ -1,0 +1,305 @@
+import { randomBytes } from 'node:crypto';
+import {
+  locales,
+  localize,
+  mediaPattern,
+  ContentError,
+  type Locale,
+  type Fields,
+  type Text
+} from '../content.ts';
+import {
+  claim,
+  href,
+  parseLink,
+  tree,
+  validatePath,
+  problem,
+  type Address,
+  type Lookup,
+  type Position
+} from '../routes.ts';
+import { formats, fileRef, lookup, requireValue, type Item, type Edge } from './records.ts';
+import { postOutput, type AssetRow, type Usage } from './posts.ts';
+
+export type Projection = {
+  item: Item;
+  locale: Locale;
+  payload: Fields;
+  files: Usage[];
+  date?: string;
+  search?: string;
+  mime?: string;
+};
+export function shareKey() {
+  return randomBytes(8).toString('base64url').slice(0, 10);
+}
+function anchors(d: Item) {
+  const map = new Map<string, Fields>();
+  const add = (id: string, v: Fields) => {
+    requireValue(!map.has(id), d.source_key + ' · Anker doppelt ' + id);
+    map.set(id, v);
+  };
+  function walk(list: Fields[]) {
+    for (const v of list) {
+      add(v.id, v);
+      if (v.aliases !== undefined)
+        requireValue(
+          Array.isArray(v.aliases) &&
+            v.aliases.every(
+              (a: unknown) => typeof a === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(a)
+            ),
+          'Ungültige Anker-Aliasse ' + v.id
+        );
+      for (const alias of v.aliases ?? []) add(alias, v);
+      if (v.type === 'grid') for (const block of v.blocks) walk(block.sections);
+    }
+  }
+  walk(d.draft.sections ?? []);
+  for (const id of d.draft.anchors ?? []) add(id, { id });
+  return map;
+}
+
+export function addresses(items: Item[], prior: Address[], history: Address[] = [], key = shareKey) {
+  const refs = lookup(items, prior),
+    paths = refs.paths;
+  const positions = new Map<string, Position>();
+  for (const d of items) {
+    requireValue([1, 2].includes(d.format), 'Unbekanntes Format ' + d.source_key);
+    if (d.kind !== 'post') {
+      const result = formats[d.kind].safeParse(d.draft);
+      requireValue(
+        result.success,
+        d.source_key + ' · ' + result.error?.issues.map((i) => i.path.join('/')).join(', ')
+      );
+    }
+    if (d.kind === 'page') positions.set(d.id, d.draft.position);
+    if (d.kind === 'catalog') {
+      for (const path of Object.values(d.draft.slugs as Text))
+        validatePath(path, d.source_key === 'home');
+      for (const path of new Set<string>([...Object.values(d.draft.slugs as Text), ...d.draft.aliases]))
+        history.push({ namespace: 'neutral', path, document_id: d.id, source: 'catalog' });
+      for (const path of d.draft.aliases)
+        for (const namespace of locales)
+          history.push({ namespace, path, document_id: d.id, source: 'previousSlugs' });
+    }
+    if (d.kind === 'post')
+      for (const l of locales) {
+        const path = d.draft.slugs[l];
+        requireValue(/^blog\//.test(path) && !problem(path.slice(5)), l + ' · Ungültiger Blog-Slug');
+        validatePath(path);
+      }
+  }
+  const crumbs = tree(positions, paths);
+  const shares = new Map<string, string>(),
+    proposed = new Map<string, Address>();
+  const put = (a: Address) => {
+    claim(refs.claims, a);
+    proposed.set(a.namespace + ':' + a.path, a);
+  };
+  for (const a of prior) if (a.namespace === 'go') shares.set(a.document_id, a.path);
+  for (const h of history) {
+    if (h.namespace === 'go') {
+      requireValue(
+        /^[A-Za-z0-9_-]{10}$/.test(h.path) && !shares.has(h.document_id),
+        'Ungültige Schlüsselzuordnung'
+      );
+      shares.set(h.document_id, h.path);
+    } else validatePath(h.path, h.path === '');
+    put(h);
+  }
+  for (const [id, p] of paths) {
+    for (const l of locales) put({ namespace: l, path: p[l], document_id: id, source: 'canonical' });
+    let code = shares.get(id);
+    for (let i = 0; !code && i < 16; i++) {
+      const val = key();
+      if (!refs.claims.has('go:' + val)) code = val;
+    }
+    requireValue(code, 'Schlüsselkollision · erneut vorbereiten');
+    put({ namespace: 'go', path: code, document_id: id, source: 'permalink' });
+    shares.set(id, code);
+  }
+  return { refs, claims: [...proposed.values()], shares, crumbs };
+}
+const escapePart = (name: string) => name.replaceAll('~', '~0').replaceAll('/', '~1');
+export function inspect(
+  item: Item,
+  l: Locale,
+  context: Lookup,
+  items: Map<string, Item>,
+  assets: Map<string, AssetRow>,
+  targets: Map<string, Map<string, Fields>>
+) {
+  const edges: Edge[] = [],
+    files: Usage[] = [];
+  const issue = (pointer: string, role: string, message: string) =>
+    edges.push({ locale: l, pointer, role, issue: message });
+  function target(id: string, p: string, role: string, kind?: string, anchor?: string) {
+    const doc = items.get(id);
+    if (
+      !doc ||
+      (kind && doc.kind !== kind) ||
+      (!kind && !context.paths.has(id)) ||
+      (anchor && !targets.get(id)?.has(anchor))
+    ) {
+      issue(p, role, (doc?.source_key ?? id) + (anchor ? '#' + anchor : ''));
+      return;
+    }
+    edges.push({ pointer: p, locale: l, role, target: id, anchor });
+    return doc;
+  }
+  function asset(file: string, p: string, role: string, media?: string, inherited = false) {
+    const a = assets.get(file);
+    if (!a || a.blocked_at || !a.media_id || (media && a.media_id !== media)) {
+      issue(p, role, 'Datei fehlt, gesperrt oder falsch zugeordnet');
+      return;
+    }
+    if (!inherited) edges.push({ pointer: p, locale: l, role, file, medium: a.media_id });
+    files.push({ pointer: p, role, file, medium: a.media_id });
+  }
+  function walk(obj: any, p: string, owner?: Fields): any {
+    if (Array.isArray(obj)) return obj.map((v, i) => walk(v, p + '/' + i, owner));
+    if (!obj || typeof obj !== 'object') return obj;
+    if (obj.type === 'embed' || obj.type === 'stage') {
+      target(
+        obj.targetId ?? obj.sceneId,
+        p + (obj.type === 'stage' ? '/sceneId' : '/targetId'),
+        'embed',
+        obj.type === 'stage' ? 'scene' : 'page'
+      );
+    }
+    if ('fileId' in obj && item.kind !== 'media') {
+      const pair = fileRef.safeParse(obj);
+      if (!pair.success) issue(p, 'file', 'Medienpaar ungültig');
+      else asset(obj.fileId, p, p.split('/').at(-1)!, obj.mediaId);
+      return obj;
+    }
+    const result: Fields = Object.create(null);
+    for (const [name, value] of Object.entries(obj)) {
+      const pointer = p + '/' + escapePart(name);
+      if (name === 'href') {
+        try {
+          const link = parseLink(value, context, l, item.id);
+          if (typeof link === 'string') {
+            result.href = link;
+            continue;
+          }
+          if (!target(link.targetId, pointer, 'link', undefined, link.anchor)) continue;
+          const block = link.anchor ? targets.get(link.targetId)?.get(link.anchor) : undefined;
+          result.href = href(l, context.paths.get(link.targetId)![l], link.query, block?.id);
+          if (owner && link.anchor && !owner.media && !owner.image && block?.preview) {
+            const file = localize(block.preview, l);
+            asset(file.fileId, pointer, 'preview', file.mediaId, true);
+            result.preview = file;
+          }
+        } catch {
+          issue(pointer, 'link', 'Ungültiges oder unbekanntes Linkziel');
+        }
+        continue;
+      }
+      if (typeof value === 'string' && ['src', 'srcDark', 'poster'].includes(name)) {
+        const file = mediaPattern.exec(value)?.[1];
+        if (file) asset(file, pointer, name);
+      }
+      if (name === 'resourceId') target(String(value), pointer, 'embed', 'resource');
+      if (name === 'objectId') target(String(value), pointer, 'embed', 'object');
+      if (name === 'parentId') target(String(value), pointer, 'parent', 'page');
+      if (name === 'teaserFrom' || name === 'projectIds') {
+        const list = name === 'projectIds' ? (value as string[]) : [value as string];
+        list.forEach((v, i) => {
+          const path = pointer + (name === 'projectIds' ? '/' + i : '');
+          const t = target(context.keys.get(v) ?? v, path, name, 'catalog');
+          if (t && name === 'teaserFrom' && !t.draft.hero) issue(path, 'video', 'Hero-Video fehlt');
+        });
+      }
+      result[name] = walk(value, pointer, name === 'action' && p.includes('/events/') ? obj : undefined);
+    }
+    if (result.action?.preview) {
+      result.media = result.action.preview;
+      delete result.action.preview;
+    }
+    return result;
+  }
+  const localized = localize(item.draft, l);
+  // The blog validator still expects both language maps. Only rewrite nested links.
+  const resolved = walk(localized, '');
+  return { edges, files, resolved };
+}
+export function collect(items: Item[], index: Lookup, assets: Map<string, AssetRow>, sources = items) {
+  const docs = new Map(items.map((d) => [d.id, d])),
+    targets = new Map(items.map((d) => [d.id, anchors(d)]));
+  return sources.map((item) => ({
+    item,
+    read: locales.map((l) => ({ l, ...inspect(item, l, index, docs, assets, targets) }))
+  }));
+}
+export function project(
+  items: Item[],
+  prior: Address[],
+  history: Address[],
+  assets: Map<string, AssetRow>,
+  key?: () => string
+) {
+  const { refs, shares, claims, crumbs } = addresses(items, prior, history, key);
+  const inspected = collect(items, refs, assets);
+  const errors = inspected.flatMap(({ item, read }) =>
+    read.flatMap((r) =>
+      r.edges
+        .filter((e) => e.issue)
+        .map((e) => item.source_key + ' ' + e.locale + e.pointer + ' → ' + e.issue)
+    )
+  );
+  if (errors.length) throw new ContentError(errors.join(' · '));
+  const projected = new Map<string, Projection>(),
+    stack = new Set<string>();
+  const byId = new Map(inspected.map((d) => [d.item.id, d]));
+  function render(id: string, l: Locale): Projection {
+    const k = l + id,
+      existing = projected.get(k);
+    if (existing) return existing;
+    requireValue(!stack.has(k), 'Einbettungszyklus ' + id);
+    stack.add(k);
+    const { item, read } = byId.get(id)!;
+    const { edges, resolved, files } = read.find((r) => r.l === l)!;
+    const embedded: Fields = {};
+    for (const edge of edges.filter((e) => e.role === 'embed')) {
+      const child = render(edge.target!, l);
+      embedded[edge.pointer] = child.payload;
+      for (const f of child.files) files.push({ ...f, pointer: edge.pointer + f.pointer });
+    }
+    let row: Projection;
+    if (item.kind === 'post') {
+      // Resolve links into a localized copy while preserving draft-level bilingual metadata.
+      const visible: Usage[] = [];
+      const post = postOutput({ ...item.draft, sections: resolved.sections }, l, assets, visible);
+      row = { item, locale: l, files: visible, ...post };
+    } else {
+      if (item.kind === 'resource')
+        for (const f of files) {
+          const medium = byId.get(f.medium)?.item.draft;
+          requireValue(
+            medium?.group === item.draft.group && medium?.role === f.role,
+            'Inkompatible Ressourcengruppe ' + f.pointer
+          );
+        }
+      row = {
+        item,
+        locale: l,
+        files,
+        payload: {
+          ...resolved,
+          ...(Object.keys(embedded).length ? { embedded } : {}),
+          ...(crumbs.has(id)
+            ? { breadcrumbs: crumbs.get(id)!.map((x) => href(l, refs.paths.get(x)![l])) }
+            : {})
+        }
+      };
+    }
+    if (shares.has(id)) row.payload.sharePath = '/go/' + shares.get(id);
+    projected.set(k, row);
+    stack.delete(k);
+    return row;
+  }
+  for (const item of items) for (const l of locales) render(item.id, l);
+  return { inspected, claims, paths: refs.paths, outputs: [...projected.values()] };
+}

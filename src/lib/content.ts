@@ -18,14 +18,19 @@ const id = z
 const base = z.looseObject({
   id,
   publishedAt: z.string(),
-  updatedAt: z.iso.datetime({offset:true}).optional(),
+  updatedAt: z.iso.datetime({ offset: true }).optional(),
   teaserFrom: id.optional(),
   slugs: text,
+  slugMode: z.object({ de: z.enum(['auto', 'manual']), en: z.enum(['auto', 'manual']) }).optional(),
   title: text,
   description: text,
   tags: z.array(z.string()),
   projectIds: z.array(z.string()).default([]),
-  image: z.looseObject({ src: z.union([z.string(), text]), srcDark: z.union([z.string(), text]).optional(), alt: text }),
+  image: z.looseObject({
+    src: z.union([z.string(), text]),
+    srcDark: z.union([z.string(), text]).optional(),
+    alt: text
+  }),
   sections: z.array(z.looseObject({ id, type: z.string() })).max(250)
 });
 export type Draft = {
@@ -34,6 +39,7 @@ export type Draft = {
   updatedAt?: string;
   teaserFrom?: string;
   slugs: Text;
+  slugMode?: Record<Locale, 'auto' | 'manual'>;
   title: Text;
   description: Text;
   tags: string[];
@@ -60,6 +66,7 @@ export function blank(): Draft {
     title: trans(),
     description: trans(),
     slugs: trans('blog/', 'blog/'),
+    slugMode: { de: 'auto', en: 'auto' },
     publishedAt: new Date().toISOString().slice(0, 19) + 'Z',
     tags: [],
     projectIds: [],
@@ -156,6 +163,18 @@ function checkTree(value: any, path: string, strict: boolean) {
 }
 export function resolveSections(sections: Section[], lang: Locale, strict = true): SectionData[] {
   const rows = localize(sections, lang) as SectionData[];
+  // Page Sections validates a safe display URL. The draft keeps the full reference.
+  function display(v: any) {
+    if (!v || typeof v !== 'object') return;
+    if (v.href && typeof v.href === 'object') {
+      const link = v.href;
+      if (link.type === 'internal' && z.uuidv7().safeParse(link.targetId).success)
+        v.href = '#' + (link.anchor ?? link.targetId);
+      else if (link.pageId || link.target) v.href = '#' + (link.sectionId ?? link.anchor ?? 'target');
+    }
+    for (const child of Object.values(v)) display(child);
+  }
+  display(rows);
   const problem = validateSections(rows)[0];
   if (problem)
     throw new ContentError(
@@ -173,7 +192,10 @@ export function resolveSections(sections: Section[], lang: Locale, strict = true
     checkTree(s, path, strict);
     if (strict && s.type === 'heading' && !s.headline?.trim())
       throw new ContentError(path + '.headline · Überschrift fehlt');
-    if (s.type === 'mediaText' && ((!s.content && !s.introduction && !s.introductionContent) || s.media?.kind !== 'image'))
+    if (
+      s.type === 'mediaText' &&
+      ((!s.content && !s.introduction && !s.introductionContent) || s.media?.kind !== 'image')
+    )
       throw new ContentError(path + ' · Bild und Text erforderlich');
   });
   return rows;
@@ -197,7 +219,9 @@ export function resolvePost(d: Draft, lang: Locale) {
   ] as const)
     require(new Set(items).size === items.length && items.every((v) => id.safeParse(v).success), field +
       ' · Eindeutige IDs verwenden');
-  require(!d.updatedAt || Date.parse(d.updatedAt)>Date.parse(publishedAt),'Änderungsdatum muss nach dem Beitragsdatum liegen');
+  require(!d.updatedAt ||
+    Date.parse(d.updatedAt) >
+      Date.parse(publishedAt), 'Änderungsdatum muss nach dem Beitragsdatum liegen');
   require(image.alt.trim(), 'Alt-Text des Titelbilds fehlt');
   checkTree(image, lang.toUpperCase() + ' · Titelbild', true);
   require(d.sections.length, 'Mindestens eine Section erforderlich');
@@ -208,7 +232,7 @@ export function resolvePost(d: Draft, lang: Locale) {
     title,
     description,
     publishedAt,
-    ...(d.teaserFrom ? {teaserFrom:d.teaserFrom} : {}),
+    ...(d.teaserFrom ? { teaserFrom: d.teaserFrom } : {}),
     tags,
     projectIds,
     image,
