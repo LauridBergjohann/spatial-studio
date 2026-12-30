@@ -6,9 +6,50 @@
   import { sectionOf, move } from './editor.ts';
   import { slugFor, href } from './routes.ts';
   import Field from './Field.svelte';
-  import Picture from './Picture.svelte';
-  import Actions from './ActionLinks.svelte';
-  import Blocks from './Blocks.svelte';
+  import { Sections } from '@page-sections/svelte';
+  import '@page-sections/svelte/styles.css';
+  import { preview, label } from './editor.ts';
+  import Picker from './Picker.svelte';
+  import Outline from './Outline.svelte';
+  import History from './History.svelte';
+  import { copySection, editAnchor, recover } from './document.ts';
+  import SectionForm from './SectionForm.svelte';
+  let historyControl = $state<History>();
+  let outline = $state(false),
+    adding = $state(false),
+    selected = $state(''),
+    insertIndex = $state(-1),
+    quick = $state(false);
+  async function focusSection(key: string, nested?: string) {
+    selected = key;
+    tab = 'Inhalt';
+    await tick();
+    const node = document.getElementById('section-' + key);
+    node?.focus({ preventScroll: true });
+    node?.scrollIntoView({ block: 'nearest' });
+    if (nested) document.getElementById('child-' + nested)?.click();
+  }
+  function checkpoint() {
+    historyControl?.remember();
+  }
+  function insert(type: string) {
+    checkpoint();
+    const row = sectionOf(type, []);
+    d.sections.splice(insertIndex < 0 ? d.sections.length : insertIndex, 0, row);
+    insertIndex = -1;
+    quick = false;
+    void focusSection(row.id);
+  }
+  function openPicker(i = -1) {
+    insertIndex = i;
+    adding = true;
+  }
+  function reorder(i: number, delta: number) {
+    checkpoint();
+    const row = d.sections[i];
+    move(d.sections, i, i + delta);
+    void focusSection(row.id);
+  }
   import Nav from './Nav.svelte';
   import PanelMenu from './PanelMenu.svelte';
   import Incoming from './Incoming.svelte';
@@ -101,8 +142,15 @@
   async function select(next: string) {
     const x = await request('?id=' + next);
     if (x.version !== lookup.get(next)?.version) throw Error('Version geändert. Bitte neu laden.');
+    if (next !== id) {
+      outline = false;
+      selected = '';
+      quick = false;
+    }
     id = next;
     detail = x;
+    const rows = x.draft?.sections ?? [];
+    if (!rows.some((s: Fields) => s.id === selected)) selected = rows[0]?.id ?? '';
     initial = JSON.stringify(x.draft);
     recalculate = false;
     const path = location.pathname + '?id=' + id + '&lang=' + lang;
@@ -135,6 +183,7 @@
           node.scrollIntoView({ block: 'center' });
         }
       } else if (p.get('section')) {
+        await focusSection(p.get('section')!);
         const node = document.getElementById('section-' + p.get('section'));
         node?.scrollIntoView({ block: 'center' });
         if (field[3] === 'blocks')
@@ -194,16 +243,6 @@
     d.position.slug[lang] = s;
     d.slugMode = { ...trans('manual', 'manual'), ...d.slugMode, [lang]: 'manual' };
   }
-  function rename(s: Fields) {
-    const value = prompt('Neuer Anker. Der bisherige Name bleibt als Alias erhalten.', s.id);
-    if (!value || value === s.id) return;
-    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(value)) {
-      warning = 'Anker aus Kleinbuchstaben, Zahlen und Bindestrichen wählen.';
-      return;
-    }
-    s.aliases = [...(s.aliases ?? []).filter((a: string) => a !== value), s.id];
-    s.id = value;
-  }
   let pos = $derived(d?.position),
     locked = $derived(busy || uploading || dirty),
     standard = $derived(d?.template === 'standard');
@@ -229,7 +268,15 @@
         {t}
       </button>{/each}
   </div>
-  {#if warning}<div class="notice" role="alert">{warning}</div>{/if}
+  {#if warning}<div class="notice" role="alert">
+      {warning}{#if dirty}<button onclick={() => recover(d, id)}>Eigenen Entwurf sichern</button><button
+          onclick={() => {
+            if (confirm(message)) location.reload();
+          }}
+        >
+          Aktuellen Stand laden
+        </button>{/if}
+    </div>{/if}
   <aside class={{ front: tab === 'Baum' }}>
     <div class="between">
       <h2>{menus ? 'Navigation' : 'Seiten'}</h2>
@@ -243,48 +290,61 @@
           </button>{/each}
       </div>
     </div>
-    <div class="find">
-      <Search size={16} /><input
-        aria-label="Baum durchsuchen"
-        placeholder="Suchen …"
-        bind:value={search}
-      />
-    </div>
-    {#if !menus}<select aria-label="Status" bind:value={filter}>
-        {#each ['Alle', 'Veröffentlicht', 'Unveröffentlichte Änderungen', 'Entwurf', 'Probleme', 'Archiviert'] as t}<option>
-            {t}
-          </option>{/each}
-      </select>{/if}
-    <div class="nodes">
-      {#each filtered as x (x.id)}
-        <button
-          class="node"
-          draggable={!locked && !menus && !!x.parent}
-          ondragstart={() => (drag = x.id)}
-          ondragover={(e) => e.preventDefault()}
-          ondrop={(e) => {
-            e.preventDefault();
-            if (lookup.has(drag)) order(lookup.get(drag)!, x);
-            drag = '';
-          }}
-          style:padding-left={8 + Math.min(x.depth ?? 0, 7) * 13 + 'px'}
-          aria-current={x.id === id ? 'page' : undefined}
-          onclick={() => choose(x.id)}
-          title={category(x) + ' · ' + stateOf(x)}
+    {#if standard}<div class="row">
+        <button aria-pressed={!outline} onclick={() => (outline = false)}>Seitenbaum</button><button
+          aria-pressed={outline}
+          onclick={() => (outline = true)}
         >
-          {#if x.template === 'standard'}<FileText size={15} />{:else}<ChevronRight size={15} />{/if}
-          <span>{name(x)}</span>{#if x.problem}<b>!</b>{:else if x.version !== x.live}<i class="dot"
-            ></i>{/if}
+          Gliederung
         </button>
-      {/each}
-    </div>
-    {#if !menus}<small>• Entwurf &nbsp; · &nbsp; ! Prüfen</small>
-      <button
-        disabled={locked}
-        onclick={() => command('create', { parent: pages.find((x) => x.home)?.id })}
-      >
-        <Plus size={16} />Neue Seite
-      </button>{/if}
+      </div>{/if}
+    {#if outline && standard}
+      <Outline rows={d.sections} {selected} {lang} choose={focusSection} />
+      <button onclick={() => openPicker()}>Section hinzufügen</button>
+    {:else}
+      <div class="find">
+        <Search size={16} /><input
+          aria-label="Baum durchsuchen"
+          placeholder="Suchen …"
+          bind:value={search}
+        />
+      </div>
+      {#if !menus}<select aria-label="Status" bind:value={filter}>
+          {#each ['Alle', 'Veröffentlicht', 'Unveröffentlichte Änderungen', 'Entwurf', 'Probleme', 'Archiviert'] as t}<option>
+              {t}
+            </option>{/each}
+        </select>{/if}
+      <div class="nodes">
+        {#each filtered as x (x.id)}
+          <button
+            class="node"
+            draggable={!locked && !menus && !!x.parent}
+            ondragstart={() => (drag = x.id)}
+            ondragover={(e) => e.preventDefault()}
+            ondrop={(e) => {
+              e.preventDefault();
+              if (lookup.has(drag)) order(lookup.get(drag)!, x);
+              drag = '';
+            }}
+            style:padding-left={8 + Math.min(x.depth ?? 0, 7) * 13 + 'px'}
+            aria-current={x.id === id ? 'page' : undefined}
+            onclick={() => choose(x.id)}
+            title={category(x) + ' · ' + stateOf(x)}
+          >
+            {#if x.template === 'standard'}<FileText size={15} />{:else}<ChevronRight size={15} />{/if}
+            <span>{name(x)}</span>{#if x.problem}<b>!</b>{:else if x.version !== x.live}<i class="dot"
+              ></i>{/if}
+          </button>
+        {/each}
+      </div>
+      {#if !menus}<small>• Entwurf &nbsp; · &nbsp; ! Prüfen</small>
+        <button
+          disabled={locked}
+          onclick={() => command('create', { parent: pages.find((x) => x.home)?.id })}
+        >
+          <Plus size={16} />Neue Seite
+        </button>{/if}
+    {/if}
   </aside>
   {#if current && d}
     <main class={{ front: tab === 'Inhalt' }}>
@@ -325,62 +385,123 @@
         {#if menus}
           <PanelMenu doc={d} {rows} {lang} icons={list.icons} />
         {:else if standard}
-          {#each d.sections as s, i (s.id)}
-            <article id={'section-' + s.id}>
+          <div class="between">
+            <History bind:this={historyControl} rows={d.sections} {selected} choose={focusSection} />
+            <button onclick={() => (quick = !quick)}>{quick ? 'Formular' : 'Schnellansicht'}</button>
+          </div>
+          <div class="row">
+            {#if !outline}<button onclick={() => openPicker()}>Section hinzufügen</button>{/if}
+            <button
+              onclick={() => {
+                insertIndex = -1;
+                insert('richText');
+              }}
+            >
+              <Plus size={16} />Text
+            </button>
+            <button
+              onclick={() => {
+                insertIndex = -1;
+                insert('image');
+              }}
+            >
+              <Plus size={16} />Bild
+            </button>
+          </div>
+          {#if adding}<Picker {insert} close={() => (adding = false)} />{/if}
+          {#if quick}<small>
+              Statische Ansicht · Videos, Sprungmarken und Zoom in der geschützten Vorschau prüfen.
+            </small>{/if}
+          {#each d.sections as s, i (s)}
+            <article id={'section-' + s.id} tabindex="-1">
               <div class="between">
-                <h2>{s.type === 'image' ? 'Bild' : 'Text'} <small>0{i + 1}</small></h2>
+                <button
+                  class="link"
+                  aria-expanded={selected === s.id || d.sections.length <= 2}
+                  onclick={() => focusSection(s.id)}
+                >
+                  {i + 1} · {label(s)} · {s.title?.[lang] ??
+                    (typeof s.title === 'string' ? s.title : '')}
+                </button>
                 <div class="row">
-                  <button disabled={!i} onclick={() => move(d.sections, i, i - 1)}>↑</button><button
+                  <button disabled={!i} aria-label="Nach oben" onclick={() => reorder(i, -1)}>
+                    ↑
+                  </button><button
                     disabled={i === d.sections.length - 1}
-                    onclick={() => move(d.sections, i, i + 1)}
+                    aria-label="Nach unten"
+                    onclick={() => reorder(i, 1)}
                   >
                     ↓
                   </button>
+                </div>
+              </div>
+              {#if quick}
+                {const render = $derived(preview(s, lang, false))}
+                {#if render.rows}<Sections sections={render.rows} />{:else}<small>
+                    {render.message}
+                  </small>{/if}
+              {:else if d.sections.length <= 2 || selected === s.id}
+                <div class="row">
+                  <button onclick={() => openPicker(i)}>Davor</button><button
+                    onclick={() => openPicker(i + 1)}
+                  >
+                    Danach
+                  </button>
                   <button
                     onclick={() => {
-                      if (confirm('Abschnitt in beiden Sprachen entfernen?')) d.sections.splice(i, 1);
+                      checkpoint();
+                      const row = copySection(s, id);
+                      d.sections.splice(i + 1, 0, row);
+                      void focusSection(row.id);
+                    }}
+                  >
+                    Duplizieren
+                  </button>
+                  <button
+                    onclick={() => {
+                      if (confirm('Abschnitt in beiden Sprachen entfernen?')) {
+                        checkpoint();
+                        d.sections.splice(i, 1);
+                        void focusSection(d.sections[Math.min(i, d.sections.length - 1)]?.id ?? '');
+                      }
                     }}
                   >
                     Entfernen
                   </button>
                 </div>
-              </div>
-              <Field obj={s} field="title" label="Abschnittstitel" {lang} />
-              <Field obj={s} field="headline" label="Überschrift" {lang} optional />
-              {#if s.eyebrow}<Field obj={s} field="eyebrow" label="Dachzeile" {lang} />{/if}
-              {#if s.type === 'richText'}<Blocks own={id} obj={s} {lang} /><Actions
+                <SectionForm
                   section={s}
                   own={id}
                   {lang}
+                  assets={detail.assets}
+                  bind:uploading
+                  remember={checkpoint}
                 />
-              {:else}
-                <Picture image={s.image} assets={detail.assets} {lang} label="Bild" bind:uploading />
-                <Field obj={s.image} field="alt" label="Alt-Text" {lang} />
                 <details>
-                  <summary>Dunkle Variante</summary><Picture
-                    image={s.image}
-                    assets={detail.assets}
+                  <summary>Gestaltung</summary><SectionForm
+                    section={s}
+                    own={id}
                     {lang}
-                    dark
-                    label="Bild dunkel"
+                    layout
+                    assets={detail.assets}
                     bind:uploading
+                    remember={checkpoint}
                   />
                 </details>
+                <div class="between">
+                  <small>#{s.id}</small><button
+                    class="link"
+                    onclick={() => {
+                      checkpoint();
+                      if (editAnchor(s)) selected = s.id;
+                    }}
+                  >
+                    Anker ändern
+                  </button>
+                </div>
               {/if}
-              <div class="between">
-                <small>#{s.id}</small><button class="link" onclick={() => rename(s)}>
-                  Anker ändern
-                </button>
-              </div>
-            </article>{/each}
-          <div class="row">
-            <button onclick={() => d.sections.push(sectionOf('richText', []))}>
-              <Plus size={16} />Text
-            </button>
-            <button onclick={() => d.sections.push(sectionOf('image', []))}>
-              <Plus size={16} />Bild
-            </button>
-          </div>
+            </article>
+          {/each}
         {:else}<article>
             <h2>{category(current)}</h2>
             <p>

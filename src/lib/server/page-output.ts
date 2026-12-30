@@ -1,3 +1,4 @@
+import { validatePage } from '@page-sections/core/validation';
 import { extractSectionText } from '@page-sections/core';
 import { mediaPattern, resolveSections, type Fields, type Locale } from '../content.ts';
 import { href, type Paths } from '../routes.ts';
@@ -45,22 +46,15 @@ export function pageOutput(
   };
   if (!standard) return { payload };
   requireValue(doc.sections.length > 0, name + 'Abschnitt fehlt');
-  for (const s of doc.sections)
-    requireValue(['richText', 'image'].includes(s.type), name + 'Abschnitt ' + s.id);
   const sections = resolveSections(doc.sections, l, true, true);
+  const error = validatePage({ title: doc.title, sections })[0];
+  requireValue(!error, name + error?.path.join('.') + ' · ' + error?.code);
   payload.sections = project(sections);
   function photos(o: Fields, pointer: string) {
     if (!o || typeof o !== 'object') return;
     for (const [k, v] of Object.entries(o)) {
       if (k === 'src' || k === 'srcDark') {
         // Only a declared image role can grant public access.
-        if (
-          !/^\/sections\/\d+\/image$/.test(pointer) ||
-          sections[Number(pointer.split('/')[2])]?.type !== 'image'
-        ) {
-          delete o[k];
-          continue;
-        }
         const id = mediaPattern.exec(v)?.[1];
         const f = id && assets.get(id);
         requireValue(f && isPhoto(f.mime) && !f.blocked_at, name + 'Bild fehlt');

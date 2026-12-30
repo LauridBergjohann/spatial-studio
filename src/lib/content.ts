@@ -1,5 +1,6 @@
 import type { SectionData } from '@page-sections/core';
 import { validateSections } from '@page-sections/core/validation';
+import { catalogue } from './catalogue.ts';
 import { z } from 'zod';
 
 export const locales = ['de', 'en'] as const;
@@ -98,13 +99,8 @@ export function status(version: number, released: number | null) {
 }
 export const privateUrl = (id: string) => '/private/' + id;
 export const mediaPattern = /^\/private\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/;
-export const editors = {
-  richText: 'Rich Text',
-  image: 'Bild',
-  mediaText: 'Bild und Text',
-  comparison: 'Bildvergleich'
-};
-const supported = new Set([...Object.keys(editors), 'heading', 'code', 'panel', 'hero']);
+export const editors = Object.fromEntries(Object.entries(catalogue).map(([k, v]) => [k, v.label.de]));
+const supported = new Set(Object.keys(editors));
 const issueMessages: Record<string, string> = {
   'unknown-section-type': 'Kein Renderer vorhanden',
   'empty-text': 'Text fehlt',
@@ -127,7 +123,7 @@ function checkTree(value: any, path: string, strict: boolean, page = false) {
       (typeof item !== 'string' || !mediaPattern.test(item))
     )
       throw new ContentError(field + ' · Studiobild auswählen');
-    if (['__proto__', 'prototype', 'constructor', 'srcset', 'video', 'style'].includes(key))
+    if (['__proto__', 'prototype', 'constructor', 'srcset', 'video'].includes(key))
       throw new ContentError(field + ' · In Studio nicht unterstützt');
     if (
       key === 'href' &&
@@ -143,6 +139,24 @@ function checkTree(value: any, path: string, strict: boolean, page = false) {
       /!\s*\[|\]\s*\(|\]\s*:/.test(item)
     )
       throw new ContentError(field + ' · Bilder und Links als strukturierte Felder anlegen');
+    if (key === 'style') {
+      const v = item as Fields;
+      if (
+        !v ||
+        typeof v !== 'object' ||
+        (v.width !== undefined && !/^(?:\d{1,4}(?:\.\d{1,2})?)(?:%|px|rem|em|vw|ch)$/.test(v.width)) ||
+        (v.color !== undefined && !/^#[a-f0-9]{6}$/i.test(v.color))
+      )
+        throw new ContentError(field + ' · Breite oder Farbe prüfen');
+    }
+    if (
+      key === 'objectPosition' &&
+      (typeof item !== 'string' ||
+        !/^(left|right|center|top|bottom|[0-9.]+%)( (left|right|center|top|bottom|[0-9.]+%))?$/.test(
+          item
+        ))
+    )
+      throw new ContentError(field + ' · Bildposition prüfen');
     if (key === 'position' && (typeof item !== 'number' || item < 0 || item > 100))
       throw new ContentError(field + ' · 0 bis 100 erwartet');
     if (!page && key === 'headingLevel' && item === 1)

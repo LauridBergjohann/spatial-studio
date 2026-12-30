@@ -4,19 +4,9 @@ import { requireValue } from './records.ts';
 import type { Stored } from './media.ts';
 import { searchBody } from './search-body.ts';
 
-const publicKeys = new Set(
-  'id type title headline eyebrow introduction introductionContent reading headingLevel headingSize headingAlign background color size layout spacing divider variant body format blocks items ordered name lines actions tone label href quantity description text image src srcDark alt width height aspect objectPosition objectFit sizes imageSide media kind content mediaSide mediaWidth align bleed comparison a b unavailable mode position caption code language filename lineNumbers highlightLines wrap textBackground composition aliases'.split(
-    ' '
-  )
-);
-export function project(obj: any): any {
-  if (Array.isArray(obj)) return obj.map(project);
-  if (!obj || typeof obj !== 'object') return obj;
-  return Object.fromEntries(
-    Object.entries(obj)
-      .filter(([k]) => publicKeys.has(k))
-      .map(([k, v]) => [k, project(v)])
-  );
+import { output } from '../catalogue.ts';
+export function project(obj: any) {
+  return output(obj, Array.isArray(obj) ? 'section[]' : 'art');
 }
 export type AssetRow = Stored & {
   media_id: string;

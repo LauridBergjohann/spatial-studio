@@ -66,6 +66,9 @@
   min-height: 0;
   min-width: 0;
 }
+.expanded{background:white;border-radius:16px;max-width:780px;margin:12px auto;min-height:0;overflow-wrap:anywhere}
+.bottom .inline{flex-wrap:wrap}
+.bottom .inline button {font-size:12px;padding:4px;min-height:30px}
 .outline {
   border-right: 1px solid var(--line);
 }

@@ -115,7 +115,8 @@ export async function browserWorkflow(
     await expect(page.locator('.tree-row.active .number')).toHaveText('4');
     page.once('dialog', (dialog) => dialog.accept());
     await button('Entfernen').click();
-    await add('Weitere per JSON');
+    await add('Überschrift');
+    await button('JSON').click();
     const code = input('Section als JSON');
     const original = JSON.parse(await code.inputValue());
     await code.fill(JSON.stringify({ ...original, layout: 'wrong' }));

@@ -317,6 +317,7 @@ export async function edit(c: Client, q: Fields) {
   requireValue(q.action === 'save', 'Aktion prüfen');
   const input = details.parse(q.draft);
   const next: Fields = { ...d, ...input };
+  if (same(next, d) && !q.recalculate) return saved(item);
   const pos = next.position,
     prev = d.position;
   requireValue(!!pos.home === !!prev.home, 'Startseite ist geschützt');

@@ -27,6 +27,13 @@
   import PanelLeft from '@lucide/svelte/icons/panel-left';
   import CodeXml from '@lucide/svelte/icons/code-xml';
   import MousePointer2 from '@lucide/svelte/icons/mouse-pointer-2';
+  import Picker from './Picker.svelte';
+  import Outline from './Outline.svelte';
+  import History from './History.svelte';
+  import { copySection, editAnchor } from './document.ts';
+  let historyControl = $state<History>();
+  let form = $state(false),
+    where = $state('end');
   import Properties from './Properties.svelte';
   import {
     locales,
@@ -154,6 +161,7 @@
   }
   function switchTab(next: string) {
     if (!applyJson()) return;
+    if (next === 'JSON') form = false;
     tab = next;
     if (tab === 'JSON') {
       raw = original = JSON.stringify(section, null, 2);
@@ -172,26 +180,33 @@
   }
   function insert(type: string) {
     if (!applyJson()) return;
+    historyControl?.remember();
     const item = sectionOf(type, assets);
-    draft.sections.push(item);
+    draft.sections.splice(
+      where === 'end' || !section ? draft.sections.length : index + Number(where === 'after'),
+      0,
+      item
+    );
+    where = 'end';
     choose(item.id);
-    if (type === 'json') switchTab('JSON');
   }
   function duplicate() {
     if (!applyJson() || !section) return;
-    const item = structuredClone($state.snapshot(section));
-    item.id = 'section-' + crypto.randomUUID();
+    historyControl?.remember();
+    const item = copySection(section, start.identity || draft.id);
     draft.sections.splice(index + 1, 0, item);
     choose(item.id);
   }
   function remove() {
     if (!section || !confirm('Section in beiden Sprachen entfernen?')) return;
+    historyControl?.remember();
     const i = index;
     draft.sections.splice(i, 1);
     raw = original;
     choose(draft.sections[Math.min(i, draft.sections.length - 1)]?.id ?? '');
   }
   function reorder(delta: number) {
+    historyControl?.remember();
     move(draft.sections, index, index + delta);
     tick().then(() => showSelection());
   }
@@ -358,31 +373,46 @@
           <button class={['metadata', { active: !section }]} onclick={() => choose('')}>
             <FileText size={17} />Beitragsdaten<ChevronRight size={15} />
           </button>
-          <div class="count">Sections <span>{draft.sections.length}</span></div>
-          {#each draft.sections as row, i (row.id)}
-            {const Icon = $derived(icons[row.type] ?? CodeXml)}
-            <button
-              class={['tree-row', 'plain', { active: selected === row.id }]}
-              aria-pressed={selected === row.id}
-              onclick={() => choose(row.id)}
-            >
-              <span class="number">{i + 1}</span><Icon size={16} />
-              <span><b>{title(row, lang)}</b><small>{label(row)}</small></span>
-            </button>
-          {/each}
-          <button class="add" aria-expanded={adding} onclick={() => (adding = !adding)}>
+          <Outline rows={draft.sections} {lang} {selected} choose={(id) => choose(id)} />
+          <button
+            class="add"
+            onclick={() => {
+              where = 'end';
+              adding = true;
+            }}
+          >
             <Plus size={18} />Section hinzufügen
           </button>
-          {#if adding}
-            <div class="menu">
-              {#each Object.entries({ ...editors, json: 'Weitere per JSON' }) as [key, value]}
-                {const Icon = $derived(icons[key] ?? CodeXml)}
-                <button class="plain" onclick={() => insert(key)}><Icon size={16} />{value}</button>
-              {/each}
-            </div>
-          {/if}
+          {#if adding}<Picker {insert} close={() => (adding = false)} />{/if}
         </div>
         <div class="bottom">
+          <History bind:this={historyControl} rows={draft.sections} {selected} {choose} />
+          {#if section}<div class="inline">
+              <button
+                onclick={() => {
+                  where = 'before';
+                  adding = true;
+                }}
+              >
+                Davor
+              </button><button
+                onclick={() => {
+                  where = 'after';
+                  adding = true;
+                }}
+              >
+                Danach
+              </button><button
+                onclick={() => {
+                  if (section) {
+                    historyControl?.remember();
+                    if (editAnchor(section)) selected = section.id;
+                  }
+                }}
+              >
+                Anker ändern
+              </button>
+            </div>{/if}
           {#if section}
             <div class="tools">
               <button
@@ -425,7 +455,12 @@
     <main class={['stagearea', { shown: pane === 'Vorschau' || full }]}>
       <div class="toolbar">
         <span class="inline">
-          {#if full}<Eye size={18} />Vorschau{:else}<MousePointer2 size={17} />Bearbeiten{/if}
+          {#if full}<Eye size={18} />Vorschau{:else}<button
+              aria-pressed={form}
+              onclick={() => (form = !form)}
+            >
+              {form ? 'Schnellansicht' : 'Formular'}
+            </button>{/if}
         </span>
         <div class="inline">
           <button
@@ -450,49 +485,64 @@
         </button>
       </div>
       <div class="canvas" bind:this={canvas}>
-        <article data-ps-theme={dark ? 'dark' : 'light'} class={{ mobile }}>
-          {#if !section || full}
-            {const cover = $derived(localize(draft.image, lang))}
-            <div class="cover">
-              <h1>{entry}</h1>
-              <p>{draft.description[lang]}</p>
-              {#if mediaPattern.test(cover.src)}<img
-                  src={dark && mediaPattern.test(cover.srcDark) ? cover.srcDark : cover.src}
-                  alt={cover.alt}
-                />{/if}
-            </div>
-          {/if}
-          {#each draft.sections as row (row.id)}
-            {const render = $derived(
-              preview(
-                withDefaults(row, lang, (id) => assets.find((a) => a.id === id)?.defaults?.[lang]),
-                lang,
-                dark
-              )
-            )}
-            {const Icon = $derived(icons[row.type] ?? CodeXml)}
-            <div
-              class={['preview-row', { current: !full && selected === row.id }]}
-              data-id={row.id}
-              data-kind={row.type}
-            >
-              <div inert={!full}>
-                {#if render.rows}
-                  <Sections sections={render.rows} />
-                {:else}<p class="placeholder">{render.message}</p>{/if}
+        {#if form && !full}<div class="fields expanded">
+            <Properties
+              {share}
+              site={start.site}
+              taken={start.taken}
+              identity={start.identity}
+              {draft}
+              {section}
+              {lang}
+              {assets}
+              layout={false}
+              bind:uploading
+              remember={() => historyControl?.remember()}
+            />
+          </div>{:else}
+          <article data-ps-theme={dark ? 'dark' : 'light'} class={{ mobile }}>
+            {#if !section || full}
+              {const cover = $derived(localize(draft.image, lang))}
+              <div class="cover">
+                <h1>{entry}</h1>
+                <p>{draft.description[lang]}</p>
+                {#if mediaPattern.test(cover.src)}<img
+                    src={dark && mediaPattern.test(cover.srcDark) ? cover.srcDark : cover.src}
+                    alt={cover.alt}
+                  />{/if}
               </div>
-              {#if !full}
-                <button
-                  class="hit"
-                  aria-label={'Auswählen · ' + title(row, lang)}
-                  onclick={() => choose(row.id, true)}
-                >
-                  {#if selected === row.id}<span><Icon size={14} />{label(row)}</span>{/if}
-                </button>
-              {/if}
-            </div>
-          {:else}<p class="placeholder">Füge links die erste Section hinzu.</p>{/each}
-        </article>
+            {/if}
+            {#each draft.sections as row (row.id)}
+              {const render = $derived(
+                preview(
+                  withDefaults(row, lang, (id) => assets.find((a) => a.id === id)?.defaults?.[lang]),
+                  lang,
+                  dark
+                )
+              )}
+              {const Icon = $derived(icons[row.type] ?? CodeXml)}
+              <div
+                class={['preview-row', { current: !full && selected === row.id }]}
+                data-id={row.id}
+                data-kind={row.type}
+              >
+                <div inert={!full}>
+                  {#if render.rows}
+                    <Sections sections={render.rows} />
+                  {:else}<p class="placeholder">{render.message}</p>{/if}
+                </div>
+                {#if !full}
+                  <button
+                    class="hit"
+                    aria-label={'Auswählen · ' + title(row, lang)}
+                    onclick={() => choose(row.id, true)}
+                  >
+                    {#if selected === row.id}<span><Icon size={14} />{label(row)}</span>{/if}
+                  </button>
+                {/if}
+              </div>
+            {:else}<p class="placeholder">Füge links die erste Section hinzu.</p>{/each}
+          </article>{/if}
       </div>
     </main>
     {#if !full}
@@ -520,7 +570,21 @@
           </div>
         {/if}
         <div class="fields" bind:this={inspector}>
-          {#if tab === 'JSON' && section}
+          {#if form}<small>
+              Formular in der Mitte · Für interaktive Inhalte die geschützte Vorschau nutzen.
+            </small>{#if section}<Properties
+                {share}
+                site={start.site}
+                taken={start.taken}
+                identity={start.identity}
+                {draft}
+                {section}
+                {lang}
+                {assets}
+                layout={true}
+                bind:uploading
+              />{/if}
+          {:else if tab === 'JSON' && section}
             <label>
               Section als JSON<textarea
                 class="code"
@@ -548,6 +612,7 @@
                 {section}
                 {lang}
                 {assets}
+                remember={() => historyControl?.remember()}
                 layout={tab === 'Layout'}
                 bind:uploading
               />{/key}

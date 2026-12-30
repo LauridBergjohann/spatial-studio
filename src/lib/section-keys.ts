@@ -11,7 +11,7 @@ export function sectionKeys(rows: Fields[], renew = false) {
           row &&
           typeof row === 'object' &&
           !Array.isArray(row) &&
-          (row.id || row.type || row.src || row.media || row.start !== undefined) &&
+          (row.id || row.type || row.src || row.media || row.href || row.start !== undefined) &&
           !['internal', 'text', 'link', 'break', 'strong', 'emphasis', 'code-inline'].includes(row.type)
         ) {
           if (renew || typeof row._key !== 'string' || keys.has(row._key))

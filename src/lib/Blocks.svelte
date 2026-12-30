@@ -7,7 +7,12 @@
   import Field from './Field.svelte';
   import { trans, type Fields, type Locale } from './content.ts';
   import { move } from './editor.ts';
-  let { obj, lang, own }: { obj: Fields; lang: Locale; own: string } = $props();
+  let {
+    obj,
+    lang,
+    own,
+    remember = () => {}
+  }: { obj: Fields; lang: Locale; own: string; remember?: () => void } = $props();
 </script>
 
 {#if Array.isArray(obj.blocks)}
@@ -28,7 +33,10 @@
               class="icon"
               aria-label="Absatz nach oben"
               disabled={!i}
-              onclick={() => move(obj.blocks, i, i - 1)}
+              onclick={() => {
+                remember();
+                move(obj.blocks, i, i - 1);
+              }}
             >
               <ArrowUp size={16} />
             </button>
@@ -36,7 +44,10 @@
               class="icon"
               aria-label="Absatz nach unten"
               disabled={i === obj.blocks.length - 1}
-              onclick={() => move(obj.blocks, i, i + 1)}
+              onclick={() => {
+                remember();
+                move(obj.blocks, i, i + 1);
+              }}
             >
               <ArrowDown size={16} />
             </button>
@@ -44,7 +55,10 @@
               class="icon"
               aria-label="Absatz entfernen"
               onclick={() => {
-                if (confirm('Absatz in beiden Sprachen entfernen?')) obj.blocks.splice(i, 1);
+                if (confirm('Absatz in beiden Sprachen entfernen?')) {
+                  remember();
+                  obj.blocks.splice(i, 1);
+                }
               }}
             >
               <Trash2 size={16} />
@@ -54,7 +68,12 @@
       {:else}<small>Block {i + 1} im JSON-Editor bearbeiten.</small>{/if}
     </div>
   {/each}
-  <button onclick={() => obj.blocks.push({ type: 'paragraph', text: trans() })}>
+  <button
+    onclick={() => {
+      remember();
+      obj.blocks.push({ type: 'paragraph', text: trans() });
+    }}
+  >
     <Plus size={16} />Absatz hinzufügen
   </button>
 {:else}

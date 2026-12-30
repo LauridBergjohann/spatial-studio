@@ -1,71 +1,19 @@
 import {
-  trans,
   editors,
   localize,
   resolveSections,
   type Fields,
   type Locale,
   type Section,
-  type Asset,
-  privateUrl
+  type Asset
 } from './content.ts';
 import { deserialize } from '$app/forms';
 
 export function label(s: Section) {
   return Object.hasOwn(editors, s.type) ? editors[s.type as keyof typeof editors] : s.type;
 }
-export function translated(obj: Fields, key: string, lang: Locale, value: string) {
-  const old = obj[key];
-  obj[key] = { ...(typeof old === 'string' ? trans(old, old) : (old ?? trans())), [lang]: value };
-}
-export function sectionOf(type: string, assets: Asset[]): Section {
-  function image(i = 0) {
-    const asset = assets[i] ?? assets[0];
-    return {
-      src: asset ? privateUrl(asset.id) : '',
-      alt: trans(),
-      width: asset?.width,
-      height: asset?.height
-    };
-  }
-  const s: Section = { id: 'section-' + crypto.randomUUID(), type, layout: 'wide', spacing: 'normal' };
-  const blocks = [{ type: 'paragraph', text: trans() }];
-  switch (type) {
-    case 'richText':
-      return { ...s, title: trans('Text', 'Text'), blocks };
-    case 'image':
-      return { ...s, title: trans('Bild', 'Image'), image: image() };
-    case 'mediaText':
-      return {
-        ...s,
-        title: trans('Bild und Text', 'Image and text'),
-        media: { kind: 'image', image: image() },
-        mediaSide: 'left',
-        mediaWidth: 50,
-        content: { blocks }
-      };
-    case 'comparison':
-      return {
-        ...s,
-        title: trans('Bildvergleich', 'Image comparison'),
-        comparison: {
-          a: { image: image(), label: trans('Vorher', 'Before') },
-          b: { image: image(1), label: trans('Nachher', 'After') },
-          mode: 'slider',
-          position: 50,
-          description: trans(),
-          unavailable: trans('Bild nicht verfügbar', 'Image unavailable')
-        }
-      };
-    default:
-      return {
-        ...s,
-        type: 'heading',
-        title: trans('Überschrift', 'Heading'),
-        headline: trans('Überschrift', 'Heading')
-      };
-  }
-}
+export { translated } from './document.ts';
+export { createSection as sectionOf } from './catalogue.ts';
 export function move<T>(rows: T[], from: number, to: number) {
   if (to < 0 || to >= rows.length) return;
   rows.splice(to, 0, rows.splice(from, 1)[0]);

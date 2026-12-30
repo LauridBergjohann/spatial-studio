@@ -1,3 +1,4 @@
+import { isDeepStrictEqual as same } from 'node:util';
 import { sectionKeys } from '../section-keys.ts';
 import { db, transaction } from './db.ts';
 import { activate, prepare, saveBlog } from './publication.ts';
@@ -101,8 +102,7 @@ export function save(id: string, data: FormData, release: boolean | 'check') {
       throw new ContentError(
         'Dieser Beitrag wurde inzwischen geändert. Änderungen exportieren und Seite neu laden.'
       );
-    if (JSON.stringify(draft.sections) !== JSON.stringify(current.draft.sections))
-      sectionKeys(draft.sections);
+    if (!same(draft.sections, current.draft.sections)) sectionKeys(draft.sections);
     const published = await address(id, c);
     blogPaths(draft, !!published, current.draft.slugs);
     const item = await identity(c, 'post', id, current.draft, current.version);

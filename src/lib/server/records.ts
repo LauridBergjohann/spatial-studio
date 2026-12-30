@@ -222,18 +222,7 @@ export const uuid = z.uuidv7();
 export const fileRef = z.strictObject({ mediaId: uuid, fileId: z.uuid() });
 const pair = z.object({ de: z.string(), en: z.string() });
 const section = z.looseObject({
-  type: z.enum([
-    'heading',
-    'publication',
-    'timeline',
-    'grid',
-    'embed',
-    'stage',
-    'comparison',
-    'image',
-    'richText',
-    'notice'
-  ]),
+  type: z.string().min(1),
   id: z.string().regex(/^[a-z0-9-]+$/)
 });
 export const formats = {
