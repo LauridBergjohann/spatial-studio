@@ -158,7 +158,11 @@ export function referenceIndex(items: Item[], prior: Parameters<typeof claim>[1]
   }
   for (const [key, choices] of unclaimed) {
     if (choices.length === 1) refs.claims.set(key, choices[0].id);
-    else refs.ambiguous.set(key, choices.map((x) => x.source_key + ' (' + x.id + ')').sort());
+    else
+      refs.ambiguous.set(
+        key,
+        choices.map((x) => ({ id: x.id, key: x.source_key })).sort((a, b) => a.key.localeCompare(b.key))
+      );
   }
   return refs;
 }

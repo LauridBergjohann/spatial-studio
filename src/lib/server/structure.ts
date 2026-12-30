@@ -1,8 +1,9 @@
+import { sectionKeys } from '../section-keys.ts';
 import { isDeepStrictEqual as same } from 'node:util';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { ContentError, trans, locales, mediaPattern, type Fields } from '../content.ts';
-import { slugFor, parseLink } from '../routes.ts';
+import { AmbiguousLink, slugFor, parseLink } from '../routes.ts';
 import {
   digest,
   identity,
@@ -63,9 +64,12 @@ export async function outline(c: Client, p: URLSearchParams) {
       const href = parseLink(p.get('url'), index, p.get('lang') === 'en' ? 'en' : 'de', own?.id ?? '');
       return { href };
     } catch (e) {
-      if (e instanceof ContentError && e.message.startsWith('Mehrdeutige Adresse')) {
-        const key = new URL(raw, 'https://bergjohann.com').pathname.slice(1).replace('/', ':');
-        return { candidates: index.ambiguous?.get(key)?.map((s) => s.slice(-37, -1)) ?? [] };
+      if (e instanceof AmbiguousLink) {
+        return {
+          candidates: e.choices.map((x) => x.id),
+          anchor: decodeURIComponent(e.url.hash.slice(1)),
+          query: [...e.url.searchParams]
+        };
       }
       throw new ContentError(e instanceof ContentError ? e.message : 'Adresse und Protokoll prüfen');
     }
@@ -291,6 +295,7 @@ export async function edit(c: Client, q: Fields) {
     copy.position = { parentId: d.position.parentId, slug: trans() };
     const id = (await c.query('SELECT uuidv7() id')).rows[0].id;
     duplicate(copy, item.id, id);
+    sectionKeys(copy.sections, true);
     for (const l of locales) {
       const base = d.position.slug[l] || slugFor(d.title[l]) || 'page';
       let n = 1,
@@ -320,8 +325,18 @@ export async function edit(c: Client, q: Fields) {
     next.sections = d.sections;
   }
   const moved = prev.parentId !== pos.parentId;
-  if (moved && q.recalculate !== true && index.paths.has(item.id)) {
-    pos.explicit = index.paths.get(item.id);
+  if (moved && q.recalculate !== true) {
+    const routes = await c.query(
+      `SELECT locale,path FROM release_routes r JOIN activations a USING(release_id)
+      WHERE document_id=$1 ORDER BY generation DESC LIMIT 2`,
+      [item.id]
+    );
+    const prior =
+      routes.rowCount === 2
+        ? Object.fromEntries(routes.rows.map((r) => [r.locale, r.path]))
+        : index.paths.get(item.id);
+    requireValue(prior, 'Vor dem Verschieben Adresse festlegen oder neu berechnen');
+    pos.explicit = prior;
     pos.kept = true;
   } else if (q.recalculate === true && prev.kept) {
     delete pos.explicit;
@@ -337,6 +352,7 @@ export async function edit(c: Client, q: Fields) {
       }
     }
   ancestors(docs, { ...item, draft: next });
+  if (!same(next.sections, d.sections)) sectionKeys(next.sections);
   const clean = canonicalLinks(next, item.id, index);
   return saved(await change(c, item, clean));
 }

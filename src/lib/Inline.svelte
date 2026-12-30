@@ -29,10 +29,24 @@
   function replace(i: number, ...items: Fields[]) {
     write([...runs.slice(0, i), ...items, ...runs.slice(i + 1)]);
   }
+  let marked: { block: Fields; lang: Locale; own: string; text: string; label: string } | undefined;
   function range(i: number, e: HTMLTextAreaElement) {
+    marked = { block, lang, own, label, text: JSON.stringify(source) };
     part = i;
     start = e.selectionStart;
     end = e.selectionEnd;
+  }
+  function begin() {
+    if (
+      !marked ||
+      marked.block !== block ||
+      marked.lang !== lang ||
+      marked.own !== own ||
+      marked.label !== label ||
+      marked.text !== JSON.stringify(source)
+    )
+      part = -1;
+    editing = -1;
   }
   function insert(run: Fields) {
     if (editing >= 0) {
@@ -85,7 +99,7 @@
   {/if}
 {/each}
 <div class="inline">
-  <button onclick={() => (editing = -1)}>+ Link</button>
+  <button onclick={begin}>+ Link</button>
   {#if Array.isArray(source)}<button onclick={() => write([...runs, { type: 'text', text: '' }])}>
       + Text
     </button>{/if}
@@ -100,6 +114,10 @@
         ? { text: runs[part].text.slice(start, end) }
         : undefined}
     apply={(v) => insert({ type: 'link', ...v })}
-    close={() => (editing = -2)}
+    close={() => {
+      editing = -2;
+      part = -1;
+      marked = undefined;
+    }}
   />
 {/if}

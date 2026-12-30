@@ -1,3 +1,4 @@
+import { predecessor } from '../section-keys.ts';
 import { randomBytes } from 'node:crypto';
 import {
   withDefaults,
@@ -322,8 +323,8 @@ function preserveDefaults(
     }
     for (const k of Object.keys(out)) {
       const key =
-        Array.isArray(out) && out[+k]?.id && Array.isArray(old)
-          ? old.findIndex((x) => x.id === out[+k].id)
+        Array.isArray(out) && Array.isArray(old) && (now[k]?._key || now[k]?.id)
+          ? predecessor(now[k], old, +k)
           : k;
       keep(out[k], now[k], old[key], delivered[key]);
     }
@@ -404,7 +405,13 @@ export function project(
       );
       const last = pinned.get('last:' + item.id + ':' + l);
       if (last) preserveDefaults(doc, item.draft, last, l, assets);
-      row = { item, locale: l, files, ...pageOutput(item, doc, l, refs.paths, ancestors, assets) };
+      const visible: Usage[] = [];
+      row = {
+        item,
+        locale: l,
+        files: visible,
+        ...pageOutput(item, doc, l, refs.paths, ancestors, assets, visible)
+      };
     } else {
       if (item.kind === 'resource' && !item.draft.profile)
         for (const f of files) {

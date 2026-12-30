@@ -437,7 +437,11 @@
                   Adressen neu berechnen
                 </option>
               </select>
-            </label>{/if}
+            </label>
+            {#if !recalculate && current.share}<small>
+                Wir behalten die zuletzt veröffentlichten Pfade für DE und EN. Abweichende Entwurfspfade
+                werden ersetzt.
+              </small>{/if}{/if}
           <div class="row">
             <button disabled={locked || at < 1} onclick={() => order(current!, siblings[at - 1])}>
               ↑ Nach oben

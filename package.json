@@ -33,6 +33,7 @@
     "test:upgrade": "node scripts/isolated.ts upgrade",
     "test:review-04b": "node scripts/isolated.ts review-04b",
     "test:review-05": "node scripts/isolated.ts review-05",
+    "test:review-06": "node scripts/isolated.ts review-06",
     "test:resources": "node scripts/isolated.ts resources",
     "test:media": "node scripts/isolated.ts media",
     "test:core": "node scripts/isolated.ts core",

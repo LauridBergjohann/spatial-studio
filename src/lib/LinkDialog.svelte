@@ -66,6 +66,8 @@
       const result = await request('?' + new URLSearchParams({ url: pasted.trim(), own, lang }));
       if (result.candidates) {
         candidates = result.candidates;
+        anchor = result.anchor;
+        params = new URLSearchParams(result.query).toString();
         selected = '';
         external = '';
         error = 'Mehrere Entwürfe. Ziel auswählen.';
@@ -158,13 +160,10 @@
       <button
         aria-pressed={x.id === selected}
         onclick={() => {
-          const keep = candidates.length > 0;
-          use({ targetId: x.id });
-          if (keep) {
-            const u = new URL(pasted, list.site);
-            anchor = u.hash.slice(1);
-            params = u.search.slice(1);
-          }
+          use({
+            targetId: x.id,
+            ...(candidates.length ? { anchor, query: [...new URLSearchParams(params)] } : {})
+          });
         }}
       >
         <span>
@@ -180,6 +179,7 @@
       bind:value={pasted}
       oninput={() => {
         selected = '';
+        candidates = [];
         external = '';
         error = '';
       }}

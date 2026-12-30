@@ -57,13 +57,27 @@ export type Lookup = {
   keys: Map<string, string>;
   claims: Map<string, string>;
   paths: Paths;
-  ambiguous?: Map<string, string[]>;
+  ambiguous?: Map<string, { id: string; key: string }[]>;
 };
 export function claim(index: Map<string, string>, c: Address) {
   const k = c.namespace + ':' + c.path;
   if (index.has(k) && index.get(k) !== c.document_id)
     throw new ContentError('Slug bereits vergeben · ' + k + ' · ' + (c.source ?? 'Historie'));
   index.set(k, c.document_id);
+}
+export class AmbiguousLink extends ContentError {
+  choices: { id: string; key: string }[];
+  url: URL;
+  constructor(choices: { id: string; key: string }[], url: URL) {
+    super(
+      'Mehrdeutige Adresse ' +
+        url.pathname +
+        ' · Ziel-ID angeben: ' +
+        choices.map((x) => x.key + ' (' + x.id + ')').join(' oder ')
+    );
+    this.choices = choices;
+    this.url = url;
+  }
 }
 export function parseLink(raw: unknown, lookup: Lookup, lang: Locale, own: string): Link | string {
   const key = (x: string) => lookup.keys.get(x) ?? x;
@@ -108,10 +122,7 @@ export function parseLink(raw: unknown, lookup: Lookup, lang: Locale, own: strin
   const path = url.pathname.slice(1).replace(/\/$/, '');
   const [, ns, p] = /^(de|en|go)(?:\/(.*))?$/.exec(path) ?? [];
   const candidates = lookup.ambiguous?.get((ns ?? 'neutral') + ':' + (ns ? (p ?? '') : path));
-  if (!raw.startsWith('#') && candidates?.length)
-    throw new ContentError(
-      'Mehrdeutige Adresse ' + url.pathname + ' · Ziel-ID angeben: ' + candidates.join(' oder ')
-    );
+  if (!raw.startsWith('#') && candidates?.length) throw new AmbiguousLink(candidates, url);
   const targetId = raw.startsWith('#')
     ? own
     : ns

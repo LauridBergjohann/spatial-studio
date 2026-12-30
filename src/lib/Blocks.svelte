@@ -14,7 +14,7 @@
   {#each obj.blocks as block, i}
     <div class="block">
       {#if block.type === 'paragraph'}
-        <Inline {block} {own} label={'Absatz ' + (i + 1)} {lang} />
+        {#key block}{#key lang}<Inline {block} {own} label={'Absatz ' + (i + 1)} {lang} />{/key}{/key}
         <div class="between">
           <label class="inline">
             <input
