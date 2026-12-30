@@ -129,6 +129,7 @@ export async function websiteWorkflow({ origin, email, password, draft, stop, re
     const file = await sharp({ create: { width: 1200, height: 675, channels: 3, background: color } })
       .jpeg()
       .toBuffer();
+    await field('Titelbild für beide Sprachen').check();
     await field('Titelbild hochladen').setInputFiles({ name, mimeType: 'image/jpeg', buffer: file });
     await expect(author.locator('.picture').first().locator('option:checked')).toHaveText(name);
     return await field('Titelbild auswählen').inputValue();
@@ -290,6 +291,7 @@ export async function websiteWorkflow({ origin, email, password, draft, stop, re
     })
       .jpeg()
       .toBuffer();
+    await field('Bild für beide Sprachen').check();
     await field('Bild hochladen').setInputFiles({
       name: 'hochformat.jpg',
       mimeType: 'image/jpeg',

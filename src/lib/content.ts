@@ -85,7 +85,9 @@ export function localize(value: any, lang: Locale): any {
   if (Array.isArray(value)) return value.map((v) => localize(v, lang));
   if (!value || typeof value !== 'object') return value;
   if (Object.hasOwn(value, 'de') || Object.hasOwn(value, 'en')) return localize(value[lang], lang);
-  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, localize(v, lang)]));
+  const copy = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, localize(v, lang)]));
+  if (copy.srcDark === '') delete copy.srcDark;
+  return copy;
 }
 export function status(version: number, released: number | null) {
   return !released

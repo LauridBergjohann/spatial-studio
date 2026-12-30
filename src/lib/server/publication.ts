@@ -79,12 +79,20 @@ export async function reindex(c: Client, only?: Item) {
   let initialAliases: Address[] = [];
   const historical = new Map([...assets].map(([id, a]) => [id, { ...a, blocked_at: undefined }]));
   for (const r of (
-    await c.query('SELECT id FROM releases WHERE sealed_at IS NOT NULL ORDER BY sealed_at,id')
+    await c.query(`SELECT id,base_generation FROM releases r WHERE sealed_at IS NOT NULL
+       ORDER BY (SELECT min(generation) FROM activations WHERE release_id=r.id) NULLS LAST,sealed_at,id`)
   ).rows) {
     const selection = await members(c, r.id);
     const sources = selection.filter((x) => !seen.has(x.revision_id!));
     if (!sources.length) continue;
-    const aliases = (await c.query('SELECT * FROM release_claims WHERE release_id=$1', [r.id])).rows;
+    // Only commitments known at the candidate's base plus its own proposals.
+    const aliases = (
+      await c.query(
+        `SELECT DISTINCT namespace,path,document_id FROM release_claims
+      WHERE release_id=$1 OR release_id IN (SELECT release_id FROM activations WHERE generation <= $2)`,
+        [r.id, r.base_generation]
+      )
+    ).rows;
     if (!baseline) {
       baseline = selection;
       initialAliases = aliases;
@@ -245,11 +253,15 @@ export async function prepare(c: Client, selection: Selection[], options: Option
   const list = [...chosen.values()];
   const pinned = new Map<string, Fields>();
   for (const row of (
-    await c.query(`SELECT DISTINCT ON (revision_id,locale) revision_id,locale,payload FROM activations
-    JOIN release_members USING(release_id) JOIN release_outputs USING(release_id,document_id)
-    WHERE kind='post' ORDER BY revision_id,locale,generation DESC`)
-  ).rows)
+    await c.query(`SELECT DISTINCT ON (m.revision_id,locale) m.revision_id,locale,payload,m.document_id,snapshot,generation FROM activations
+    JOIN release_members m USING(release_id) JOIN release_outputs USING(release_id,document_id) JOIN core_revisions cr ON cr.id=m.revision_id
+    WHERE m.kind='post' ORDER BY m.revision_id,locale,generation DESC`)
+  ).rows) {
     pinned.set(row.revision_id + ':' + row.locale, row.payload);
+    const key = 'last:' + row.document_id + ':' + row.locale;
+    if (!pinned.has(key) || BigInt(pinned.get(key)!.generation) < BigInt(row.generation))
+      pinned.set(key, row);
+  }
   const { paths, outputs, claims, inspected } = project(
     list,
     await prior(c),

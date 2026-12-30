@@ -252,6 +252,43 @@ export function collect(
     read: locales.map((l) => ({ l, ...inspect(item, l, index, docs, assets, targets) }))
   }));
 }
+// Compare by stable section ID and relative field, not by a mutable list offset.
+function preserveDefaults(
+  doc: Fields,
+  raw: Fields,
+  previous: Fields,
+  lang: Locale,
+  assets: Map<string, AssetRow>
+) {
+  const before = localize(previous.snapshot, lang);
+  function keep(out: Fields, now: Fields, old: Fields, delivered: Fields) {
+    if (!out || !now || !old || !delivered || typeof out !== 'object') return;
+    if (
+      now.src &&
+      old.src &&
+      !now.alt?.trim() &&
+      !old.alt?.trim() &&
+      !now.decorative &&
+      !old.decorative &&
+      now.altRefresh === old.altRefresh &&
+      typeof delivered.alt === 'string'
+    ) {
+      const medium = (v: string) => assets.get(mediaPattern.exec(v)?.[1] ?? '')?.media_id;
+      if (medium(now.src) && medium(now.src) === medium(old.src)) {
+        if (typeof out.alt === 'object') out.alt[lang] = delivered.alt;
+        else out.alt = delivered.alt;
+      }
+    }
+    for (const k of Object.keys(out)) {
+      const key =
+        Array.isArray(out) && out[+k]?.id && Array.isArray(old)
+          ? old.findIndex((x) => x.id === out[+k].id)
+          : k;
+      keep(out[k], now[k], old[key], delivered[key]);
+    }
+  }
+  keep(doc, localize(raw, lang), before, previous.payload);
+}
 export function project(
   items: Item[],
   prior: Address[],
@@ -301,6 +338,8 @@ export function project(
       // A revision re-used by another release keeps its actual chosen alt values, even
       // when a different post selects a newer revision of the same medium.
       const prior = pinned.get(item.revision_id! + ':' + l);
+      const last = pinned.get('last:' + item.id + ':' + l);
+      if (!prior && last) preserveDefaults(doc, item.draft, last, l, assets);
       if (prior) {
         doc.image = structuredClone(item.draft.image);
         doc.image.alt[l] = prior.image.alt;

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { db, transaction } from './db.ts';
 import { metadata, isPhoto, type Detail, type Listing, type Use } from '../library.ts';
-import { parseDraft, privateUrl, type Fields, type Locale } from '../content.ts';
+import { localize, parseDraft, privateUrl, type Fields, type Locale } from '../content.ts';
 import { prepareImage, persistImage, type Prepared } from './media.ts';
 import { freeze, change, identity, requireValue, uuid, type Client, type Item } from './records.ts';
 import { state, prepare, saveBlog, rollback } from './publication.ts';
@@ -40,6 +40,7 @@ const command = z.discriminatedUnion('action', [
     file: z.uuid(),
     picks: z.array(pick).min(1).max(500),
     review: z.boolean(),
+    adopt: z.boolean().default(false),
     generation: z.string()
   }),
   z.object({ action: z.literal('rollback'), generation: z.string(), release: z.uuid() })
@@ -134,18 +135,24 @@ export async function browse(p: URLSearchParams): Promise<Listing> {
       `), active AS (` +
       active +
       `),
- live AS (SELECT media_id,array_agg(n ORDER BY n) nums FROM files JOIN active ON id=file_id GROUP BY media_id),
- drafts AS (SELECT media_id,count(*)::int uses FROM content_refs WHERE revision_id IS NULL AND file_id IS NOT NULL GROUP BY media_id),
- matched AS (SELECT m.id,m.version,a.created_at,a.id file,a.mime,a.n,coalesce(l.nums,'{}') live,
+ related AS (SELECT id file_id,id FROM files UNION ALL SELECT id,source_file FROM files WHERE source_file IS NOT NULL),
+ live AS (SELECT media_id,array_agg(DISTINCT n ORDER BY n) nums, bool_or(f.id<>r.file_id) indirect
+ FROM related r JOIN active USING(file_id) JOIN files f ON f.id=r.id GROUP BY media_id),
+ occurrences AS (SELECT source_id,locale,pointer,file_id FROM content_refs WHERE revision_id IS NULL AND file_id IS NOT NULL
+ UNION SELECT p.source_id,p.locale,p.pointer||r.pointer,r.file_id FROM content_refs p JOIN content_refs r ON p.target_id=r.source_id AND p.locale=r.locale
+ WHERE p.revision_id IS NULL AND r.revision_id IS NULL AND p.role='embed' AND r.file_id IS NOT NULL),
+ drafts AS (SELECT media_id,count(*)::int uses FROM occurrences JOIN related USING(file_id) JOIN files USING(id) GROUP BY media_id),
+ history AS (SELECT DISTINCT f.media_id FROM release_files JOIN activations USING(release_id) JOIN related r USING(file_id) JOIN files f ON f.id=r.id),
+ matched AS (SELECT m.id,m.version,a.created_at,a.id file,a.mime,a.n,l.indirect,h.media_id IS NOT NULL history,coalesce(l.nums,'{}') live,
  m.draft#>'{meta,title}' title, coalesce(nullif(m.draft#>>'{meta,title,de}',''),nullif(m.draft#>>'{meta,title,en}',''),a.name) name,
  a.released_at IS NOT NULL released,a.allowed,a.archived,coalesce(d.uses,0) uses
  FROM content_items m JOIN files a ON a.id::text=m.draft->>'fileId' AND m.id=a.media_id
- LEFT JOIN live l ON l.media_id=m.id LEFT JOIN drafts d ON d.media_id=m.id
+ LEFT JOIN history h ON h.media_id=m.id LEFT JOIN live l ON l.media_id=m.id LEFT JOIN drafts d ON d.media_id=m.id
  WHERE m.kind='media'
  AND ($1='' OR strpos(lower((m.draft-'hash')::text),lower($1))>0 OR EXISTS(SELECT FROM files b WHERE b.media_id=m.id AND strpos(lower(b.name),lower($1))>0))
  AND ($2='' OR (m.draft#>'{meta,collections}') ? $2)
  AND ($3='' OR a.mime=$3 OR ($3='video' AND a.mime IN ('video/mp4','video/webm')) OR ($3='image' AND a.mime IN ('image/webp','image/png','image/jpeg')))
- AND CASE $4 WHEN 'live' THEN l.nums IS NOT NULL WHEN 'draft' THEN d.uses>0 WHEN 'unused' THEN d.uses IS NULL AND l.nums IS NULL WHEN 'private' THEN a.released_at IS NULL ELSE true END
+ AND CASE $4 WHEN 'live' THEN l.nums IS NOT NULL WHEN 'draft' THEN d.uses>0 WHEN 'history' THEN h.media_id IS NOT NULL AND l.nums IS NULL WHEN 'unused' THEN d.uses IS NULL AND l.nums IS NULL AND h.media_id IS NULL WHEN 'private' THEN a.released_at IS NULL ELSE true END
  AND CASE $5 WHEN 'archive' THEN a.archived WHEN 'blocked' THEN EXISTS(SELECT FROM files x WHERE x.media_id=m.id AND NOT allowed)
  WHEN 'missing' THEN coalesce(m.draft#>>'{meta,alt,de}','')='' OR coalesce(m.draft#>>'{meta,alt,en}','')='' OR coalesce(m.draft#>>'{meta,rights}','')=''
  WHEN 'all' THEN true WHEN 'pick' THEN a.allowed AND NOT a.archived ELSE NOT a.archived END)
@@ -207,6 +214,23 @@ export async function detail(c: Client, id: string): Promise<Detail> {
       [id, generation]
     )
   ).rows;
+  const posts = new Map(
+    (
+      await c.query(
+        `SELECT d.id,d.draft,o.payload,o.locale FROM content_items d LEFT JOIN release_outputs o ON o.document_id=d.id AND o.release_id=(SELECT release_id FROM activations WHERE generation=$1) WHERE d.kind='post' AND d.id=ANY($2)`,
+        [generation, [...new Set(uses.map((u) => u.id))]]
+      )
+    ).rows.map((r) => [r.id + ':' + r.locale, r])
+  );
+  for (const use of uses) {
+    if (use.kind !== 'post' || use.stage !== 'Entwurf' || use.role !== 'src') continue;
+    const row = posts.get(use.id + ':' + use.locale);
+    if (!row) continue;
+    const path: string[] = use.pointer.split('/').slice(1, -1);
+    const get = (o: any) => path.reduce((v, k) => v?.[k], o);
+    const img = get(localize(row.draft, use.locale));
+    if (img && !img.decorative && !img.alt?.trim()) use.inherited = get(row.payload)?.alt ?? '';
+  }
   return {
     id,
     generation,
@@ -219,7 +243,12 @@ export async function detail(c: Client, id: string): Promise<Detail> {
     meta: m.draft.meta ?? metadata()
   };
 }
-function replaceAt(draft: Fields, p: Pick<Use, 'pointer' | 'locale' | 'file'>, file: string) {
+function replaceAt(
+  draft: Fields,
+  p: Pick<Use, 'pointer' | 'locale' | 'file'>,
+  file: string,
+  adopt: boolean
+) {
   const parts = p.pointer
     .slice(1)
     .split('/')
@@ -241,6 +270,14 @@ function replaceAt(draft: Fields, p: Pick<Use, 'pointer' | 'locale' | 'file'>, f
     (typeof value === 'string' ? value : value?.[p.locale]) === privateUrl(p.file),
     'Fundstelle geändert'
   );
+  if (
+    adopt &&
+    field === 'src' &&
+    !localize(node, p.locale).decorative &&
+    !localize(node, p.locale).alt?.trim()
+  ) {
+    node.altRefresh = { ...node.altRefresh, [p.locale]: randomUUID() };
+  }
   if (localized && typeof value === 'string') node[field] = privateUrl(file);
   else
     node[field] = {
@@ -296,7 +333,7 @@ export async function commandFor(input: unknown) {
               ).rowCount,
             'Auswahl veraltet'
           );
-          replaceAt(b.draft, p, file.id);
+          replaceAt(b.draft, p, file.id, op.adopt);
         }
         const draft = parseDraft(b.draft);
         await c.query('UPDATE documents SET draft=$2,version=version+1,updated_at=now() WHERE id=$1', [

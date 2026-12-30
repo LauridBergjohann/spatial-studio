@@ -69,6 +69,7 @@ export async function browserWorkflow(
       buffer: Buffer.from('not an image')
     });
     await expect(page.getByRole('alert')).toContainText('Ungültiges Bild');
+    await input('Titelbild für beide Sprachen').check();
     await input('Titelbild hochladen').setInputFiles({
       name: 'test.png',
       mimeType: 'image/png',

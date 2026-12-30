@@ -5,7 +5,8 @@
   import ImagePlus from '@lucide/svelte/icons/image-plus';
   import X from '@lucide/svelte/icons/x';
   import { localize, privateUrl, type Fields, type Asset, type Locale } from './content.ts';
-  import { action, translated } from './editor.ts';
+  import { setPicture } from './picture.ts';
+  import { action } from './editor.ts';
   let {
     image,
     assets,
@@ -30,26 +31,13 @@
     opened = $state(false);
   function pick(a: Asset) {
     if (!assets.some((x) => x.id === a.id)) assets.unshift(a);
-    const prev = typeof image[field] === 'string' ? image[field] : '';
-    if (!image[field] || typeof image[field] === 'string')
-      image[field] = {
-        de: prev || (dark ? localize(image.src, 'de') : ''),
-        en: prev || (dark ? localize(image.src, 'en') : '')
-      };
     select(a);
     picker.close();
   }
-  function select(asset?: Asset) {
-    if (!asset) {
-      delete image[field];
-      return;
-    }
-    if (typeof image[field] === 'object') translated(image, field, lang, privateUrl(asset.id));
-    else image[field] = privateUrl(asset.id);
-    if (!dark) {
-      image.width = asset.width;
-      image.height = asset.height;
-    }
+  let both = $state(false);
+  function select(asset?: Asset, locale = lang, shared = both) {
+    setPicture(image, locale, dark, asset, shared);
+    both = false;
   }
   const retry = new Map<string, string>();
   async function upload() {
@@ -57,6 +45,10 @@
     if (!file) return;
     message = '';
     uploading = true;
+    const locale = lang,
+      shared = both,
+      target = image,
+      night = dark;
     const body = new FormData();
     body.set('image', file);
     const key = [file.name, file.size, file.lastModified].join('|');
@@ -67,7 +59,8 @@
       const asset = await action<Asset>('upload', body);
       retry.delete(key);
       assets.unshift(asset);
-      select(asset);
+      setPicture(target, locale, night, asset, shared);
+      both = false;
     } catch (e) {
       message = (e as Error).message;
     } finally {
@@ -100,6 +93,14 @@
     bind:this={input}
     onchange={upload}
   />
+  <label class="inline">
+    <input
+      aria-label={label + ' für beide Sprachen'}
+      type="checkbox"
+      bind:checked={both}
+      disabled={uploading}
+    />Nächste Auswahl für DE und EN
+  </label>
   <div class="choice">
     {#if current}<img src={privateUrl(current.id)} alt="" />{:else}<ImagePlus size={23} />{/if}
     <div>
@@ -132,9 +133,8 @@
           checked={localize(image.decorative, lang) === true}
           onchange={(e) =>
             (image.decorative = {
-              de: false,
-              en: false,
-              ...image.decorative,
+              de: localize(image.decorative, 'de') === true,
+              en: localize(image.decorative, 'en') === true,
               [lang]: e.currentTarget.checked
             })}
         />Dekorativ

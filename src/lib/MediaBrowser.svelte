@@ -65,6 +65,7 @@
     locale = $state<Locale>('de'),
     progress = $state(-1),
     selected = $state<Use[]>([]),
+    adopt = $state(false),
     mode = $state(''),
     stage = $state('');
   let input: HTMLInputElement,
@@ -255,6 +256,7 @@
   }
   function confirmMode(next: string) {
     mode = next;
+    adopt = false;
     selected = [];
     message = notice = '';
     confirmDialog.showModal();
@@ -273,6 +275,7 @@
         meta: { ...meta, expiry: meta.expiry || null, tags: words(tags), collections: words(groups) },
         archive: !detail.archived,
         picks: selected,
+        adopt,
         review,
         generation: detail.generation,
         release: detail.previous
@@ -431,9 +434,9 @@
             value="draft"
           >
             Im Entwurf
-          </option><option value="private">Neueste privat</option><option value="unused">
-            Unbenutzt
-          </option>
+          </option><option value="private">Neueste privat</option><option value="history">
+            Früher aktiv
+          </option><option value="unused"> Unbenutzt </option>
         </select>
       </label>
       {#if !pick}<label>
@@ -534,8 +537,10 @@
                 </span>
               </span>
               <span class="states">
-                {#if a.live.length}<span class="pill">Aktiv · V{a.live.join(', V')}</span>{:else}<small>
-                    {a.uses ? a.uses + ' im Entwurf' : 'Unbenutzt'}
+                {#if a.live.length}<span class="pill">
+                    {a.indirect ? 'Quelle für aktive Vorschauen' : 'Aktiv'} · V{a.live.join(', V')}
+                  </span>{:else}<small>
+                    {a.uses ? a.uses + ' im Entwurf' : a.history ? 'Historie' : 'Unbenutzt'}
                   </small>{/if}
               </span>
             </button>
@@ -754,6 +759,10 @@
         <p>
           Nur markierte Stellen wechseln auf V{version.n}. Die Website ändert sich erst bei der Freigabe.
         </p>
+        {#if choices.some((x) => x.inherited !== undefined)}<label class="inline">
+            <input type="checkbox" bind:checked={adopt} />Aktuellen Standard-Alt-Text für markierte,
+            geerbte Werte übernehmen
+          </label>{/if}
         <div class="compare">
           {#each choices as u}
             <label class="difference">
@@ -771,7 +780,11 @@
               <span>
                 <strong>{u.label}</strong><small>
                   {u.locale.toUpperCase()} · {u.section ?? 'Beitrag'} · {role(u)} · V{u.n} → V{version.n}
-                </small>{#if u.dirty}<em>Andere Entwurfsänderungen</em>{/if}
+                </small>{#if u.inherited !== undefined}<small>
+                    Geerbt · {u.inherited || '–'} → {adopt && selected.includes(u)
+                      ? meta.alt[u.locale] || 'fehlt'
+                      : u.inherited || '–'}
+                  </small>{/if}{#if u.dirty}<em>Andere Entwurfsänderungen</em>{/if}
               </span>
             </label>
           {/each}

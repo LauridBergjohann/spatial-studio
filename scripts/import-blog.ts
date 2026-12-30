@@ -2,6 +2,12 @@ import { realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { db, database, checkConfig, transaction } from '../src/lib/server/db.ts';
 import { persistImage, type Stored } from '../src/lib/server/media.ts';
+import {
+  canonicalLinks,
+  draftLookup,
+  identity,
+  digest as digestIdentity
+} from '../src/lib/server/records.ts';
 import { publish, saveBlog } from '../src/lib/server/publication.ts';
 import { ContentError, type Draft } from '../src/lib/content.ts';
 import { source, requireValid, type Candidate } from './source.ts';
@@ -86,6 +92,9 @@ async function run() {
         continue;
       }
       const previous = provenance.get(draft.id);
+      const lookup = await transaction((c) => draftLookup(c));
+      if (lookup.keys.has(draft.id))
+        Object.assign(draft, canonicalLinks(draft, lookup.keys.get(draft.id)!, lookup));
       const fields = repo.diff(current.draft, draft);
       if (current.snapshot)
         fields.push(...repo.diff(current.snapshot, draft).map((k) => 'Freigabe.' + k));
@@ -187,6 +196,17 @@ async function run() {
               if (!match) await persistImage(file, client, true);
               else requireValid(match.id === file.asset.id, 'Medienbestand seit Prüfung geändert');
             }
+            const lookup = await draftLookup(client);
+            const id = (await client.query('select uuidv7() id')).rows[0].id;
+            lookup.keys.set(draft.id, id);
+            for (const l of ['de', 'en'] as const)
+              if (!lookup.claims.has(l + ':' + draft.slugs[l]))
+                lookup.claims.set(l + ':' + draft.slugs[l], id);
+            Object.assign(draft, canonicalLinks(draft, id, lookup));
+            await identity(client, 'post', draft.id, draft, 1, 2, 'post', {
+              id,
+              hash: digestIdentity(['post', 'post', draft.id, draft, 1])
+            });
             await client.query('INSERT INTO documents(id,draft) VALUES($1,$2)', [draft.id, draft]);
             await client.query('INSERT INTO blog_imports VALUES($1,$2)', [draft.id, digest]);
           }

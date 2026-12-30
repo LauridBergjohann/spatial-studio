@@ -29,6 +29,8 @@ export type Card = {
   file: string;
   mime: string;
   live: number[];
+  indirect?: boolean;
+  history?: boolean;
   released: boolean;
   allowed: boolean;
   archived: boolean;
@@ -38,6 +40,7 @@ export type Card = {
 };
 export type Listing = { rows: Card[]; count: number; collections: string[]; total: number };
 export type Use = {
+  inherited?: string;
   source_file?: string;
   source_version?: number;
   page?: string;
