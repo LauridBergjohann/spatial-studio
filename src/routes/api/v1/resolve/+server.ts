@@ -8,6 +8,7 @@ export async function GET({ url }: { url: URL }) {
     ns = params.get('namespace'),
     path = params.get('path');
   if (
+    ['locale', 'namespace', 'path'].some((k) => params.getAll(k).length !== 1) ||
     (l !== 'de' && l !== 'en') ||
     !ns ||
     !['de', 'en', 'go', 'neutral'].includes(ns) ||

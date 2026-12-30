@@ -14,7 +14,7 @@ const test = 'studio_test_' + randomBytes(6).toString('hex'),
   password = secret();
 const root = resolve('.local', test);
 const [task, ...args] = process.argv.slice(2);
-assert.ok(['test', 'core'].includes(task));
+assert.ok(['test', 'core', 'upgrade'].includes(task));
 assert.ok(
   !process.env.DOCKER_HOST &&
     !process.env.DOCKER_CONTEXT &&
@@ -106,7 +106,7 @@ try {
     await verifyTarget(c);
     const child = spawn(
       process.execPath,
-      [task === 'core' ? 'tests/core.ts' : 'scripts/test.ts', ...args],
+      [task === 'test' ? 'scripts/test.ts' : 'tests/' + task + '.ts', ...args],
       { windowsHide: true, stdio: 'inherit' }
     );
     const [status] = await once(child, 'exit');

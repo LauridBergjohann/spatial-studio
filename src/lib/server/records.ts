@@ -163,7 +163,7 @@ export function canonicalLinks(data: Fields, owner: string, index: Lookup) {
 export async function indexRefs(c: Client, item: Item, refs: Edge[]) {
   const revision = item.revision_id ?? null;
   // Serialize deletion + replacement for this projection, including the first insert.
-  if (revision) await c.query('SELECT id FROM core_revisions WHERE id=$1 FOR UPDATE', [revision]);
+  if (revision) await c.query('SELECT id FROM core_revisions WHERE id=$1 FOR NO KEY UPDATE', [revision]);
   else
     await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 42))', [
       item.id + ':' + (revision ?? 'draft')

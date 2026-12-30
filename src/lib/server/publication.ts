@@ -1,14 +1,11 @@
 import { isDeepStrictEqual } from 'node:util';
-import { ContentError, locales, type Draft, type Fields } from '../content.ts';
+import { ContentError, mediaPattern, type Draft, type Fields } from '../content.ts';
 import {
-  canonicalLinks,
-  change,
   digest,
   draftLookup,
   freeze,
   identity,
   indexRefs,
-  lookup,
   requireValue,
   syncBlog,
   type Client,
@@ -115,6 +112,10 @@ export async function prepare(c: Client, selection: Selection[], options: Option
   const items = await all(c);
   const chosen = new Map((await members(c, active.release_id)).map((x) => [x.id, x]));
   requireValue(new Set(selection.map((s) => s.id)).size === selection.length, 'Doppelte Auswahl');
+  // Use one order for concurrent first snapshots of the same selection.
+  await c.query('SELECT id FROM content_items WHERE id=ANY($1) ORDER BY id FOR NO KEY UPDATE', [
+    selection.map((x) => x.id)
+  ]);
   for (const s of selection) {
     const d = items.find((x) => x.id === s.id);
     requireValue(d && d.version === s.version, 'Veralteter Entwurf ' + s.id);
@@ -141,9 +142,22 @@ export async function prepare(c: Client, selection: Selection[], options: Option
   // A concrete file reference is an explicit choice of that immutable version.
   for (const d of [...chosen.values()]) {
     if (d.kind === 'media') continue;
-    const encoded = JSON.stringify(d.draft);
-    for (const a of assets.values())
-      if (encoded.includes(a.id) && !chosen.has(a.media_id)) {
+    const fileIds = new Set<string>();
+    function visit(value: unknown, field = '') {
+      if (typeof value === 'string') {
+        if (field === 'fileId') fileIds.add(value);
+        if (['src', 'srcDark', 'poster'].includes(field)) {
+          const id = mediaPattern.exec(value)?.[1];
+          if (id) fileIds.add(id);
+        }
+      } else if (value && typeof value === 'object') {
+        for (const [k, v] of Object.entries(value)) visit(v, k === 'de' || k === 'en' ? field : k);
+      }
+    }
+    visit(d.kind === 'post' ? { image: d.draft.image, sections: d.draft.sections } : d.draft);
+    for (const fileId of fileIds) {
+      const a = assets.get(fileId);
+      if (a && !chosen.has(a.media_id)) {
         const m = items.find((x) => x.id === a.media_id);
         requireValue(
           m && m.version === 1 && !selection.some((s) => s.id === m.id && s.remove),
@@ -151,6 +165,7 @@ export async function prepare(c: Client, selection: Selection[], options: Option
         );
         chosen.set(m.id, await freeze(c, m));
       }
+    }
   }
   const list = [...chosen.values()];
   const { paths, outputs, claims, inspected } = project(
@@ -219,7 +234,9 @@ export async function prepare(c: Client, selection: Selection[], options: Option
   if (options.interrupt === 'members') throw Error('interrupt: members');
   const revisionIds = list.map((x) => x.revision_id);
   // Concurrent candidates may reuse an immutable revision. Lock in deterministic order.
-  await c.query('SELECT id FROM core_revisions WHERE id=ANY($1) ORDER BY id FOR UPDATE', [revisionIds]);
+  await c.query('SELECT id FROM core_revisions WHERE id=ANY($1) ORDER BY id FOR NO KEY UPDATE', [
+    revisionIds
+  ]);
   await c.query('DELETE FROM content_refs WHERE revision_id=ANY($1)', [revisionIds]);
   const refs = inspected.flatMap(({ item, read }) =>
     read.flatMap((r) =>

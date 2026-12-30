@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { locales, trans, privateUrl, type Draft, type Locale } from '../src/lib/content.ts';
 import { db, transaction, checkConfig } from '../src/lib/server/db.ts';
 import { create, save, loadDocument } from '../src/lib/server/editorial.ts';
-import { storeImage,bytes } from '../src/lib/server/media.ts';
+import { storeImage, bytes } from '../src/lib/server/media.ts';
 import { state, rollback, activate, prepare } from '../src/lib/server/publication.ts';
 import { canonical, outputs, results } from './discovery.ts';
 assert.equal(process.env.STUDIO_INSTANCE, 'rehearsal');
@@ -90,7 +90,7 @@ try {
     .jpeg()
     .toBuffer();
   const asset = await transaction((c) => storeImage(jpg, 'sample.jpg', c, 'image/jpeg'));
-  const stored=await bytes((await db.query('SELECT * FROM assets WHERE id=$1',[asset.id])).rows[0]);
+  const stored = await bytes((await db.query('SELECT * FROM assets WHERE id=$1', [asset.id])).rows[0]);
   const load = async () => {
     const id = await create();
     return (await loadDocument(id)).document.draft;
@@ -175,7 +175,7 @@ try {
       else video.set(l, teaser);
       const img = await http(article.image.src);
       assert.equal(img.headers.get('content-type'), 'image/jpeg');
-      assert.deepEqual(Buffer.from(await img.arrayBuffer()),stored);
+      assert.deepEqual(Buffer.from(await img.arrayBuffer()), stored);
       const { entries, items } = await outputs(parser, site, l);
       assert.ok(entries.some((e) => e.url === canonical + path));
       assert.ok(

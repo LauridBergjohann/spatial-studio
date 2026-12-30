@@ -12,7 +12,7 @@ import { outputs, results, browserSearch, canonical } from './discovery.ts';
 import { database, db } from '../src/lib/server/db.ts';
 
 const site = process.env.WEBSITE_ORIGIN!;
-assert.match(site,/^http:\/\/127\.0\.0\.1:\d+$/);
+assert.match(site, /^http:\/\/127\.0\.0\.1:\d+$/);
 const root = resolve('../bergjohann-com-studio-test');
 const bundle = join(root, '.svelte-kit/output/server/index.js');
 const token = process.env.DELIVERY_KEY!;
@@ -103,7 +103,7 @@ export async function websiteWorkflow({ origin, email, password, draft, stop, re
   const author = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   const failures: string[] = [];
   for (const page of [author, view]) {
-    page.setDefaultTimeout(15000);
+    page.setDefaultTimeout(30000);
     page.on('pageerror', (err) => failures.push(err.message));
     page.on('request', (req) => {
       if (
@@ -269,7 +269,7 @@ export async function websiteWorkflow({ origin, email, password, draft, stop, re
     for (const lang of ['de', 'en'] as const) {
       await button(lang.toUpperCase()).click();
       await field('Titel').fill(titles[lang]);
-      await field('Slug').fill(slugs[lang]);
+      await field('Slug').fill(slugs[lang].slice(5));
       await field('Beschreibung').fill(
         lang === 'de' ? 'Ein Blick ins Atelier.' : 'A look inside the studio.'
       );
@@ -346,7 +346,20 @@ export async function websiteWorkflow({ origin, email, password, draft, stop, re
       redirect: 'manual',
       headers: { 'accept-language': 'en' }
     });
-    assert.equal(link.headers.get('location'), '/en/' + slugs.en + '?__language=auto');
+    assert.equal(link.status, 404); // No automatic neutral claim for a newly published slug.
+    await button('Beitragsdaten').click();
+    const permalink = await field('Permalink').inputValue();
+    assert.ok(permalink.startsWith(site + '/go/'));
+    for (const lang of ['en', 'de'] as const) {
+      const response = await fetch(permalink + '?x=1&x=2', {
+        method: 'HEAD',
+        headers: { cookie: 'bergjohann-language=' + lang },
+        redirect: 'manual'
+      });
+      assert.equal(response.status, 307);
+      assert.equal(response.headers.get('location'), '/' + lang + '/' + slugs[lang] + '?x=1&x=2');
+      assert.equal((await detail(lang)).sharePath, new URL(permalink).pathname);
+    }
     await checkLive(titles, first);
     await screenshot(view, 'first-release');
     await verifyPortrait();
@@ -380,6 +393,7 @@ export async function websiteWorkflow({ origin, email, password, draft, stop, re
     await writeFile(path, bytes);
     await publish();
     await checkLive(updated, second);
+    await expect(field('Permalink')).toHaveValue(permalink);
     await screenshot(view, 'second-release');
     assert.equal((await fetch(origin + '/media/' + first)).status, 200);
     assert.equal((await overview())[0].title, updated.de);

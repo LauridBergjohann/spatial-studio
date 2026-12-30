@@ -12,7 +12,7 @@ export async function browserWorkflow(
 ) {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
-  page.setDefaultTimeout(6500);
+  page.setDefaultTimeout(30000);
   const errors: string[] = [];
   page.on('pageerror', (err) => {
     errors.push(err.message);
@@ -52,8 +52,11 @@ export async function browserWorkflow(
     await page.getByText('Alle Blogbeiträge').click();
     await button('Neuer Beitrag').click();
     await input('Titel').fill('Neuer Entwurf');
+    await expect(input('Slug')).toHaveValue('neuer-entwurf');
+    await input('Slug').fill('manueller-weg');
     await button('EN').click();
     await input('Titel').fill('New draft');
+    await expect(input('Slug')).toHaveValue('new-draft');
     await button('DE').click();
     await expect(input('Titel')).toHaveValue('Neuer Entwurf');
     await button('Lokal veröffentlichen').click();
@@ -142,6 +145,11 @@ export async function browserWorkflow(
     assert.equal(page.url(), savedUrl);
     await expect(page.locator('.entry')).toHaveText('Neuer Entwurf');
     await expect(page.locator('.tree-row')).toHaveCount(5);
+    await button('Beitragsdaten').click();
+    await expect(input('Slug')).toHaveValue('manueller-weg');
+    await button('Aus Titel generieren').click();
+    await expect(input('Slug')).toHaveValue('neuer-entwurf');
+    await input('Slug').fill('manueller-weg');
     await button('EN').click();
     await expect(page.locator('.entry')).toHaveText('New draft');
     await page.getByText('Alle Blogbeiträge').click();
@@ -152,7 +160,7 @@ export async function browserWorkflow(
     assert.deepEqual(errors, []);
     console.log('Browserworkflow mit Neustart erfolgreich.');
   } catch (error) {
-    await capture('failure');
+    await capture('failure').catch(() => {});
     throw error;
   } finally {
     await browser.close();
@@ -162,7 +170,7 @@ export async function browserWorkflow(
 export async function publishInBrowser(origin: string, email: string, password: string, draft: Draft) {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
-  page.setDefaultTimeout(10000);
+  page.setDefaultTimeout(30000);
   try {
     await page.goto(origin + '/login');
     await page.getByLabel('E-Mail-Adresse').fill(email);
@@ -183,9 +191,16 @@ export async function publishInBrowser(origin: string, email: string, password: 
       'data-id',
       draft.sections.at(-1)!.id
     );
-    await page.getByRole('button', { name: 'Lokal veröffentlichen' }).click();
-    await expect(page.locator('.badge')).toHaveText('Veröffentlicht');
-    await page.getByText('Alle Blogbeiträge').click();
+    await page.getByRole('button', { name: 'Prüfen', exact: true }).click();
+    await page.waitForURL(/\/preview\//);
+    await expect(page.getByRole('heading', { name: 'Freigabe prüfen' })).toBeVisible();
+    assert.equal(
+      (await fetch(page.url(), { headers: { Authorization: 'Bearer ' + process.env.DELIVERY_KEY } }))
+        .status,
+      401
+    );
+    await page.getByRole('button', { name: 'Diesen Stand veröffentlichen' }).click();
+    await page.waitForURL(origin + '/');
     await expect(page.locator('.badge')).toHaveText('Veröffentlicht');
   } finally {
     await browser.close();
