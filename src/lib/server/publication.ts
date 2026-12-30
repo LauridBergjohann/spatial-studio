@@ -63,7 +63,12 @@ export async function reindex(c: Client, only?: Item) {
     await indexRefs(
       c,
       item,
-      read.flatMap((r) => r.edges)
+      read.flatMap((r) => [
+        ...r.edges,
+        ...r.files
+          .filter((f) => f.role === 'preview' && f.pointer.endsWith('/href'))
+          .map((f) => ({ ...f, locale: r.l }))
+      ])
     );
   if (only) return;
   // A source edge describes the frozen source, never its inherited files. Reconstruct in
@@ -124,15 +129,21 @@ function catalogHash(items: Item[]) {
       .map((x) => x.draft)
   );
 }
+async function hasLibrary(c: Client) {
+  return !!(await c.query("SELECT to_regclass('file_access') v")).rows[0].v;
+}
 async function integrity(c: Client, id: string) {
+  const library = await hasLibrary(c);
   const rows = (
     await c.query(
-      'SELECT DISTINCT a.* FROM release_files f JOIN assets a ON a.id=f.file_id WHERE release_id=$1',
+      library
+        ? `SELECT DISTINCT a.* FROM file_access a WHERE a.id IN (SELECT file_id FROM release_files WHERE release_id=$1 UNION SELECT source_file FROM release_files JOIN file_facts USING(file_id) WHERE release_id=$1)`
+        : 'SELECT DISTINCT a.* FROM release_files f JOIN assets a ON a.id=f.file_id WHERE release_id=$1',
       [id]
     )
   ).rows;
   for (const a of rows) {
-    requireValue(!a.blocked_at, 'Datei gesperrt: ' + a.id);
+    requireValue(!a.blocked_at && a.allowed !== false, 'Datei gesperrt: ' + a.id);
     try {
       await bytes(a);
     } catch {
@@ -143,6 +154,8 @@ async function integrity(c: Client, id: string) {
 export async function prepare(c: Client, selection: Selection[], options: Options = {}) {
   const active = await state(c);
   requireValue(!options.initial || !active.release_id, 'Übernahme bereits aktiv');
+  selection = selection.map((s) => ({ ...s }));
+  const library = await hasLibrary(c);
   const items = await all(c);
   const chosen = new Map((await members(c, active.release_id)).map((x) => [x.id, x]));
   requireValue(new Set(selection.map((s) => s.id)).size === selection.length, 'Doppelte Auswahl');
@@ -173,6 +186,15 @@ export async function prepare(c: Client, selection: Selection[], options: Option
     } else chosen.set(s.id, await freeze(c, d));
   }
   const assets = await files(c);
+  const access = new Map<string, Fields>(
+    library
+      ? (await c.query('SELECT id,source_file,archived,allowed FROM file_access')).rows.map((a) => [
+          a.id,
+          a
+        ])
+      : []
+  );
+  const explicit = new Set(selection.map((s) => s.id));
   // A concrete file reference is an explicit choice of that immutable version.
   for (const d of [...chosen.values()]) {
     if (d.kind === 'media') continue;
@@ -191,24 +213,42 @@ export async function prepare(c: Client, selection: Selection[], options: Option
     visit(d.kind === 'post' ? { image: d.draft.image, sections: d.draft.sections } : d.draft);
     for (const fileId of fileIds) {
       const a = assets.get(fileId);
-      if (a && !chosen.has(a.media_id)) {
+      const info = access.get(fileId);
+      if (info?.source_file) fileIds.add(info.source_file);
+      if (explicit.has(d.id) && info?.archived) {
+        const used = await c.query(
+          'SELECT 1 FROM release_files WHERE release_id=$1 AND document_id=$2 AND file_id=$3',
+          [active.release_id, d.id, fileId]
+        );
+        requireValue(used.rowCount, 'Archiviertes Medium zuerst wiederherstellen');
+      }
+      if (a && (!chosen.has(a.media_id) || explicit.has(d.id))) {
         const m = items.find((x) => x.id === a.media_id);
         requireValue(
-          m && m.version === 1 && !selection.some((s) => s.id === m.id && s.remove),
+          m && !selection.some((s) => s.id === m.id && s.remove),
           'Medienrevision bewusst auswählen'
         );
-        chosen.set(m.id, await freeze(c, m));
+        if (chosen.get(m.id)?.version !== m.version) chosen.set(m.id, await freeze(c, m));
+        if (!selection.some((s) => s.id === m.id)) selection.push({ id: m.id, version: m.version });
       }
     }
   }
   const list = [...chosen.values()];
+  const pinned = new Map<string, Fields>();
+  for (const row of (
+    await c.query(`SELECT DISTINCT ON (revision_id,locale) revision_id,locale,payload FROM activations
+    JOIN release_members USING(release_id) JOIN release_outputs USING(release_id,document_id)
+    WHERE kind='post' ORDER BY revision_id,locale,generation DESC`)
+  ).rows)
+    pinned.set(row.revision_id + ':' + row.locale, row.payload);
   const { paths, outputs, claims, inspected } = project(
     list,
     await prior(c),
     options.history ?? [],
     assets,
     options.key,
-    options.initial ? undefined : referenceIndex(items, await prior(c)).ambiguous
+    options.initial ? undefined : referenceIndex(items, await prior(c)).ambiguous,
+    pinned
   );
   const records = (
     await c.query(`SELECT DISTINCT ON (m.revision_id,o.locale) m.revision_id,o.locale,o.payload,a.generation,m.document_id
@@ -415,6 +455,17 @@ async function flip(c: Client, id: string, rollback?: string, interrupt = false)
           'Blog inzwischen verändert'
         );
     }
+  }
+  if (await hasLibrary(c)) {
+    const scope = `SELECT file_id FROM release_files WHERE release_id=$1 UNION SELECT source_file FROM release_files JOIN file_facts USING(file_id) WHERE release_id=$1`;
+    await c.query(
+      `SELECT id FROM content_items WHERE id IN (SELECT media_id FROM assets WHERE id IN (` +
+        scope +
+        `)) ORDER BY id FOR UPDATE`,
+      [id]
+    );
+    await c.query(`SELECT id FROM assets WHERE id IN (` + scope + `) ORDER BY id FOR UPDATE`, [id]);
+    await integrity(c, id);
   }
   const files = (
     await c.query(

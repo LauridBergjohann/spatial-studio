@@ -6,7 +6,14 @@ export const locales = ['de', 'en'] as const;
 export type Locale = (typeof locales)[number];
 export const trans = (de = '', en = '') => ({ de, en });
 export type Text = ReturnType<typeof trans>;
-export type Asset = { id: string; name: string; width: number; height: number; mime: string };
+export type Asset = {
+  defaults?: Text;
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  mime: string;
+};
 // JSON may carry extensions unknown to the structured controls.
 export type Fields = Record<string, any>;
 export type Section = Fields & { id: string; type: string; title?: Text | string };
@@ -161,11 +168,35 @@ function checkTree(value: any, path: string, strict: boolean) {
     checkTree(item, field, strict);
   }
 }
+// Resolve on a copy. Editorial overrides, including an explicit decorative choice, win.
+export function withDefaults<T>(value: T, lang: Locale, alt: (id: string) => string | undefined): T {
+  const copy = JSON.parse(JSON.stringify(value));
+  function walk(o: any) {
+    if (!o || typeof o !== 'object') return;
+    const src = typeof o.src === 'string' ? o.src : o.src?.[lang];
+    const id = typeof src === 'string' && mediaPattern.exec(src)?.[1];
+    if (id && !(typeof o.alt === 'string' ? o.alt : o.alt?.[lang])?.trim()) {
+      const fallback = alt(id);
+      if (fallback) {
+        if (typeof o.alt === 'object' && o.alt) o.alt[lang] = fallback;
+        else o.alt = fallback;
+      }
+    }
+    for (const child of Object.values(o)) walk(child);
+  }
+  walk(copy);
+  return copy;
+}
 export function resolveSections(sections: Section[], lang: Locale, strict = true): SectionData[] {
   const rows = localize(sections, lang) as SectionData[];
   // Page Sections validates a safe display URL. The draft keeps the full reference.
+  const decoration: Fields[] = [];
   function display(v: any) {
     if (!v || typeof v !== 'object') return;
+    if (v.decorative === true && v.src) {
+      decoration.push(v);
+      v.alt = 'Dekoration';
+    }
     if (v.href && typeof v.href === 'object') {
       const link = v.href;
       if (link.type === 'internal' && z.uuidv7().safeParse(link.targetId).success)
@@ -198,6 +229,7 @@ export function resolveSections(sections: Section[], lang: Locale, strict = true
     )
       throw new ContentError(path + ' · Bild und Text erforderlich');
   });
+  for (const image of decoration) image.alt = '';
   return rows;
 }
 export function resolvePost(d: Draft, lang: Locale) {
@@ -222,8 +254,10 @@ export function resolvePost(d: Draft, lang: Locale) {
   require(!d.updatedAt ||
     Date.parse(d.updatedAt) >
       Date.parse(publishedAt), 'Änderungsdatum muss nach dem Beitragsdatum liegen');
+  if (image.decorative === true) image.alt = 'Dekoration';
   require(image.alt.trim(), 'Alt-Text des Titelbilds fehlt');
   checkTree(image, lang.toUpperCase() + ' · Titelbild', true);
+  if (image.decorative === true) image.alt = '';
   require(d.sections.length, 'Mindestens eine Section erforderlich');
   return {
     id: d.id,

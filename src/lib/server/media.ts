@@ -6,7 +6,6 @@ import type { PoolClient } from 'pg';
 import { db, reader, mediaDirectory } from './db.ts';
 import { ContentError, mediaPattern, type Asset } from '../content.ts';
 
-
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 export const limit = 12 * 1024 * 1024;
 export type Stored = Asset & { storage_key: string; digest: string };
@@ -41,16 +40,23 @@ export type Prepared = Awaited<ReturnType<typeof prepareImage>>;
 export async function persistImage(
   { asset, data, digest }: Prepared,
   client: PoolClient,
-  imported = false
+  imported = false,
+  retry?: string
 ) {
   // A retry can recover a complete file even if the process died before COMMIT.
-  const key = imported ? digest : randomUUID();
-  const dir=mediaDirectory(true);
+  const key = imported ? digest : (retry ?? randomUUID());
+  if (retry && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(retry))
+    throw new ContentError('Ungültige Upload-ID');
+  const dir = mediaDirectory(true);
   const path = join(dir, key);
   try {
     await writeFile(path, data, { flag: 'wx', mode: 0o600 });
   } catch (error) {
-    if (!imported || (error as NodeJS.ErrnoException).code !== 'EEXIST' || !(await lstat(path)).isFile())
+    if (
+      (!imported && !retry) ||
+      (error as NodeJS.ErrnoException).code !== 'EEXIST' ||
+      !(await lstat(path)).isFile()
+    )
       throw error;
     if (hash(await readFile(path)) !== digest)
       throw new ContentError('Abweichende Datei im Medienspeicher.');
@@ -86,7 +92,7 @@ export async function imageResponse(id: string, published: boolean) {
   if (!mediaPattern.test('/private/' + id)) return missing();
   const query = published
     ? 'SELECT * FROM delivery_images WHERE id=$1'
-    : 'SELECT * FROM assets WHERE id=$1';
+    : 'SELECT * FROM file_access WHERE id=$1 AND allowed';
   const asset = (await (published ? reader : db).query<Stored>(query, [id])).rows[0];
   if (!asset) return missing();
   try {
@@ -94,7 +100,7 @@ export async function imageResponse(id: string, published: boolean) {
       headers: {
         'Content-Type': asset.mime,
         'X-Content-Type-Options': 'nosniff',
-        'Cache-Control': published ? 'public, max-age=31536000, immutable' : 'private, no-store'
+        'Cache-Control': 'private, no-store'
       }
     });
   } catch {

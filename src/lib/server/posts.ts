@@ -42,7 +42,10 @@ export function postOutput(raw: Fields, lang: Locale, assets: Map<string, AssetR
       if (key !== 'src' && key !== 'srcDark') continue;
       const id = mediaPattern.exec(value)?.[1];
       const file = id && assets.get(id);
-      requireValue(file && !file.blocked_at, p + ' · Bild fehlt oder gesperrt');
+      requireValue(
+        file && ['image/png', 'image/jpeg', 'image/webp'].includes(file.mime) && !file.blocked_at,
+        p + ' · Bild fehlt oder gesperrt'
+      );
       files.push({ pointer: p, role: key, file: id!, medium: file.media_id });
       if (key === 'src') {
         obj.width = file.width;

@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import {
+  withDefaults,
   locales,
   localize,
   mediaPattern,
@@ -257,7 +258,8 @@ export function project(
   history: Address[],
   assets: Map<string, AssetRow>,
   key?: () => string,
-  ambiguous?: Lookup['ambiguous']
+  ambiguous?: Lookup['ambiguous'],
+  pinned = new Map<string, Fields>()
 ) {
   const { refs, shares, claims, crumbs } = addresses(items, prior, history, key);
   refs.ambiguous = ambiguous;
@@ -291,7 +293,25 @@ export function project(
     if (item.kind === 'post') {
       // Resolve links into a localized copy while preserving draft-level bilingual metadata.
       const visible: Usage[] = [];
-      const post = postOutput({ ...item.draft, sections: resolved.sections }, l, assets, visible);
+      const doc: Fields = withDefaults(
+        { ...item.draft, sections: resolved.sections },
+        l,
+        (file) => byId.get(assets.get(file)?.media_id ?? '')?.item.draft.meta?.alt?.[l]
+      );
+      // A revision re-used by another release keeps its actual chosen alt values, even
+      // when a different post selects a newer revision of the same medium.
+      const prior = pinned.get(item.revision_id! + ':' + l);
+      if (prior) {
+        doc.image = structuredClone(item.draft.image);
+        doc.image.alt[l] = prior.image.alt;
+        function keep(o: Fields, p: Fields) {
+          if (!o || !p || typeof o !== 'object') return;
+          if (o.src && typeof p.alt === 'string') o.alt = p.alt;
+          for (const k of Object.keys(o)) keep(o[k], p[k]);
+        }
+        keep(doc.sections, prior.sections);
+      }
+      const post = postOutput(doc, l, assets, visible);
       row = { item, locale: l, files: visible, ...post };
     } else {
       if (item.kind === 'resource')
@@ -307,7 +327,7 @@ export function project(
         locale: l,
         files,
         payload: {
-          ...resolved,
+          ...(item.kind === 'media' ? { fileId: resolved.fileId } : resolved),
           ...(Object.keys(embedded).length ? { embedded } : {}),
           ...(crumbs.has(id)
             ? { breadcrumbs: crumbs.get(id)!.map((x) => href(l, refs.paths.get(x)![l])) }

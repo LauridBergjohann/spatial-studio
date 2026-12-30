@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import { canonical, outputs, results, browserSearch } from './discovery.ts';
 import { locales, type Fields } from '../src/lib/content.ts';
 
-const site = process.env.WEBSITE_ORIGIN??'http://127.0.0.1:5183';
-const media = (process.env.ORIGIN??'http://127.0.0.1:5181')+'/media/';
-assert.match(site,/^http:\/\/127\.0\.0\.1:\d+$/);
+const site = process.env.WEBSITE_ORIGIN ?? 'http://127.0.0.1:5183';
+const media = (process.env.ORIGIN ?? 'http://127.0.0.1:5181') + '/media/';
+assert.match(site, /^http:\/\/127\.0\.0\.1:\d+$/);
 const baseline: Record<string, string> = process.argv[2]
   ? JSON.parse(await readFile(process.argv[2], 'utf8'))
   : {};
@@ -26,7 +26,7 @@ async function checkImages(obj: Fields) {
     if (publicAssets.has(value)) continue;
     const r = await fetch(value);
     assert.equal(r.status, 200);
-    assert.match(r.headers.get('cache-control') ?? '', /immutable/);
+    assert.match(r.headers.get('cache-control') ?? '', /no-store/);
     assert.ok(r.headers.get('content-type')?.startsWith('image/'));
     assert.ok((await r.arrayBuffer()).byteLength);
     publicAssets.add(value);

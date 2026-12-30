@@ -41,6 +41,13 @@ try {
       await client.query('INSERT INTO migrations VALUES ($1)', [file]);
       console.log(file);
     }
+    if (
+      ready &&
+      (await client.query("SELECT 1 FROM migrations WHERE name='006_library.sql'")).rowCount
+    ) {
+      const { registerFiles } = await import('../src/lib/server/publication.ts');
+      await registerFiles(client);
+    }
     // Older releases already contain the complete localized, public sections.
     const missing = await client.query(
       'SELECT document_id,locale,post FROM published_documents WHERE search_body IS NULL FOR UPDATE'

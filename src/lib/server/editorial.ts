@@ -52,7 +52,16 @@ export async function loadDocument(id: string) {
   const document = (await db.query<DocumentRow>('SELECT * FROM documents WHERE id=$1', [id])).rows[0];
   const assets = (
     await db.query<Asset>(
-      'SELECT id,name,width,height,mime FROM assets WHERE blocked_at IS NULL ORDER BY created_at DESC'
+      `SELECT a.id,a.name,a.width,a.height,a.mime,i.draft->'meta'->'alt' AS defaults FROM file_access a JOIN content_items i ON i.id=a.media_id
+       WHERE (a.allowed AND NOT a.archived AND a.id=ANY($1)) OR a.id IN (
+        SELECT f.id FROM file_access f WHERE f.mime IN ('image/png','image/webp','image/jpeg') AND f.allowed AND NOT f.archived ORDER BY created_at DESC,id LIMIT 6)
+       ORDER BY created_at DESC,id`,
+      [
+        Array.from(
+          JSON.stringify(document?.draft ?? {}).matchAll(/\/private\/([0-9a-f-]{36})/g),
+          (m) => m[1]
+        ).filter((x) => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(x))
+      ]
     )
   ).rows;
   const taken = (

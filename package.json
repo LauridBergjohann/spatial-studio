@@ -1,6 +1,6 @@
 {
   "name": "spatial-studio",
-  "version": "0.4.0-b.1",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -25,6 +25,7 @@
     "test:rehearsal": "node tests/rehearsal.ts",
     "test:upgrade": "node scripts/isolated.ts upgrade",
     "test:review-04b": "node scripts/isolated.ts review-04b",
+    "test:media": "node scripts/isolated.ts media",
     "test:core": "node scripts/isolated.ts core",
     "test:migration": "node scripts/isolated.ts test --migration",
     "test:integration": "node scripts/isolated.ts test --integration",

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import MediaBrowser from './MediaBrowser.svelte';
+  import Images from '@lucide/svelte/icons/images';
   import Upload from '@lucide/svelte/icons/upload';
   import ImagePlus from '@lucide/svelte/icons/image-plus';
   import X from '@lucide/svelte/icons/x';
@@ -23,6 +25,20 @@
   let current = $derived(assets.find((a) => privateUrl(a.id) === localize(image[field], lang)));
   let message = $state('');
   let input: HTMLInputElement;
+  let picker: HTMLDialogElement,
+    opener: HTMLButtonElement,
+    opened = $state(false);
+  function pick(a: Asset) {
+    if (!assets.some((x) => x.id === a.id)) assets.unshift(a);
+    const prev = typeof image[field] === 'string' ? image[field] : '';
+    if (!image[field] || typeof image[field] === 'string')
+      image[field] = {
+        de: prev || (dark ? localize(image.src, 'de') : ''),
+        en: prev || (dark ? localize(image.src, 'en') : '')
+      };
+    select(a);
+    picker.close();
+  }
   function select(asset?: Asset) {
     if (!asset) {
       delete image[field];
@@ -93,10 +109,74 @@
       {#if current}<small>{current.width} × {current.height} px</small>{/if}
     </div>
   </div>
+  <div class="between">
+    <button
+      class="link"
+      bind:this={opener}
+      aria-label={label + ' aus Medien wählen'}
+      onclick={() => {
+        opened = true;
+        picker.showModal();
+      }}
+    >
+      <Images size={15} />Aus Medien wählen
+    </button>
+    {#if !dark}<label class="inline">
+        <input
+          type="checkbox"
+          checked={localize(image.decorative, lang) === true}
+          onchange={(e) =>
+            (image.decorative = {
+              de: false,
+              en: false,
+              ...image.decorative,
+              [lang]: e.currentTarget.checked
+            })}
+        />Dekorativ
+      </label>{/if}
+  </div>
+  {#if !dark && current?.defaults?.[lang]}<small>
+      Standard bei leerem Alt-Text · {current.defaults[lang]}
+    </small>{/if}
+  <dialog
+    aria-label="Medienwähler"
+    bind:this={picker}
+    onclose={() => {
+      opened = false;
+      opener.focus();
+    }}
+  >
+    {#if opened}<MediaBrowser
+        {lang}
+        {pick}
+        field={label}
+        current={current?.id}
+        close={() => picker.close()}
+      />{/if}
+  </dialog>
   {#if message}<p role="alert">{message}</p>{/if}
 </div>
 
 <style>
+  dialog {
+    width: min(1360px, 96vw);
+    height: min(880px, 94dvh);
+    max-height: 96dvh;
+    max-width: 98vw;
+    padding: 0;
+    border: none;
+    color: #182735;
+    border-radius: 16px;
+    overflow: hidden;
+  }
+  dialog::backdrop {
+    background: #10283988;
+  }
+  label.inline {
+    flex-direction: row;
+    font-size: 12px;
+    gap: 3px;
+  }
   .picture {
     display: grid;
     gap: 7px;

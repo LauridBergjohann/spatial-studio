@@ -31,6 +31,7 @@
   import {
     locales,
     resolveSections,
+    withDefaults,
     editors,
     localize,
     status,
@@ -109,6 +110,12 @@
     else canvas?.scrollTo({ top: 0, behavior });
   }
   onMount(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.has('section')) {
+      selected = params.get('section') ?? '';
+      lang = params.get('locale') === 'en' ? 'en' : 'de';
+      changePane('Eigenschaften');
+    }
     document.fonts.ready.then(() => requestAnimationFrame(() => showSelection('instant')));
   });
   beforeNavigate(({ cancel, willUnload }) => {
@@ -456,7 +463,13 @@
             </div>
           {/if}
           {#each draft.sections as row (row.id)}
-            {const render = $derived(preview(row, lang, dark))}
+            {const render = $derived(
+              preview(
+                withDefaults(row, lang, (id) => assets.find((a) => a.id === id)?.defaults?.[lang]),
+                lang,
+                dark
+              )
+            )}
             {const Icon = $derived(icons[row.type] ?? CodeXml)}
             <div
               class={['preview-row', { current: !full && selected === row.id }]}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { PageProps } from './$types';
   import { status, mediaPattern } from '#lib/content.js';
+  import Nav from '#lib/Nav.svelte';
   import LogOut from '@lucide/svelte/icons/log-out';
   import Plus from '@lucide/svelte/icons/plus';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -11,6 +12,7 @@
 <svelte:head><title>Blogbeiträge · Spatial Studio</title></svelte:head>
 <header class="topbar">
   <div class="brand"><img src="/mark.svg" alt="" width="31" />Spatial Studio</div>
+  <Nav />
   <form method="post" action="?/logout">
     <button class="ghost"><LogOut size={17} />Abmelden</button>
   </form>

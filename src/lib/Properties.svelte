@@ -27,6 +27,7 @@
     layout: boolean;
     uploading: boolean;
   } = $props();
+  let variants = $state<Record<string, boolean>>({});
   const ids = (v: string) =>
     v
       .split(',')
@@ -36,6 +37,20 @@
 
 {#snippet picture(image: Fields, label: string, dark = false)}
   <Picture {image} {assets} {lang} {label} {dark} bind:uploading />
+  {#if !dark && image !== draft.image}<details
+      open={variants[label] ?? !!image.srcDark}
+      ontoggle={(e) => (variants[label] = e.currentTarget.open)}
+    >
+      <summary>Dunkle Variante</summary>{#if variants[label] ?? !!image.srcDark}<Picture
+          {image}
+          {assets}
+          {lang}
+          label={label + ' dunkel'}
+          dark
+          bind:uploading
+        />
+      {/if}
+    </details>{/if}
 {/snippet}
 {#if !s}
   <Slug {draft} {lang} {share} {taken} {site} {identity} />
