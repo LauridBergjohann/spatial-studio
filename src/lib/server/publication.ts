@@ -14,7 +14,8 @@ import {
   type Client,
   type Item
 } from './records.ts';
-import { bytes } from './media.ts';
+import { verifyKits } from './kit-guard.ts';
+import { verifyBytes } from './media.ts';
 import { collect, project } from './projection.ts';
 import type { AssetRow } from './posts.ts';
 import type { Address } from '../routes.ts';
@@ -153,6 +154,7 @@ async function integrity(c: Client, id: string) {
       [id]
     )
   ).rows;
+  if (library) await verifyKits(c, id);
   if (library)
     for (const m of (
       await c.query(
@@ -164,7 +166,7 @@ async function integrity(c: Client, id: string) {
   for (const a of rows) {
     requireValue(!a.blocked_at && a.allowed !== false, 'Datei gesperrt: ' + a.id);
     try {
-      await bytes(a);
+      await verifyBytes(a);
     } catch {
       throw new ContentError('Datei fehlt oder ist beschädigt: ' + a.id);
     }
@@ -226,7 +228,9 @@ export async function prepare(c: Client, selection: Selection[], options: Option
     function visit(value: unknown, field = '') {
       if (typeof value === 'string') {
         if (field === 'fileId') fileIds.add(value);
-        if (['src', 'srcDark', 'poster', 'sourcePdf', 'downloadFile'].includes(field)) {
+        if (
+          ['src', 'srcDark', 'poster', 'sourcePdf', 'downloadFile', 'small', 'thumbnail'].includes(field)
+        ) {
           const id = mediaPattern.exec(value)?.[1];
           if (id) fileIds.add(id);
         }

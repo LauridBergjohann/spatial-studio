@@ -10,7 +10,19 @@ export const slots: Record<string, string> = {
   'vw-t3-california': 'Modell und Beschreibung'
 };
 // Both the validation pass and the lightweight picker use the effective template.
-export function generatedAnchors(key: string, template?: string): string[] {
+export function generatedAnchors(key: string, template?: string, d?: Fields): string[] {
+  if (template === 'model' && d?.domain === 'model')
+    return [
+      'description',
+      'included',
+      'assembly-instructions',
+      'parts-list',
+      'credits',
+      'related',
+      ...(d.story?.articles?.length ? ['features'] : []),
+      ...(d.related?.length ? ['more-designs'] : []),
+      ...(d.collections ?? []).map((_: unknown, i: number) => 'collection-' + (i + 1))
+    ];
   return key === 'brick-design' && template === 'standard' ? ['page-heading', 'brick-builds'] : [];
 }
 export function slotError(key: string, rows: Fields[]) {

@@ -1,3 +1,4 @@
+import { domainEdges, composeModels } from './domain-output.ts';
 import { checkDomain } from './domain-store.ts';
 import { interpolate } from '../website.ts';
 import { verify, settings, mediaControls } from './website.ts';
@@ -74,7 +75,10 @@ function anchors(d: Item) {
     }
   }
   walk(d.draft.sections ?? []);
-  for (const id of [...(d.draft.anchors ?? []), ...generatedAnchors(d.source_key, d.draft.template)])
+  for (const id of [
+    ...(d.draft.anchors ?? []),
+    ...generatedAnchors(d.source_key, d.draft.template, d.draft)
+  ])
     add(id, { id });
   return map;
 }
@@ -161,6 +165,7 @@ export function inspect(
   assets: Map<string, AssetRow>,
   targets: Map<string, Map<string, Fields>>
 ) {
+  if (item.draft.domain) return domainEdges(item, l, items, assets);
   const edges: Edge[] = [],
     files: Usage[] = [];
   const issue = (pointer: string, role: string, message: string) =>
@@ -423,7 +428,6 @@ export function project(
 ) {
   const { refs, shares, claims, crumbs } = addresses(items, prior, history, key);
   refs.ambiguous = ambiguous;
-  requireValue(!items.some((x) => x.draft.domain), 'Fachausgabe noch nicht eingerichtet');
   const inspected = collect(items, refs, assets);
   const errors = inspected.flatMap(({ item, read }) =>
     read.flatMap((r) =>
@@ -454,7 +458,14 @@ export function project(
       for (const f of child.files) files.push({ ...f, pointer: edge.pointer + f.pointer });
     }
     let row: Projection;
-    if (item.kind === 'post') {
+    if (item.draft.domain && item.draft.domain !== 'model') {
+      row = {
+        item,
+        locale: l,
+        files: [],
+        payload: { domain: item.draft.domain, title: item.draft.title[l] }
+      };
+    } else if (item.kind === 'post') {
       // Resolve links into a localized copy while preserving draft-level bilingual metadata.
       const visible: Usage[] = [];
       const doc: Fields = withDefaults(
@@ -549,5 +560,12 @@ export function project(
     return row;
   }
   for (const item of items) for (const l of locales) render(item.id, l);
-  return { inspected, claims, paths: refs.paths, outputs: [...projected.values()] };
+  const outputs = [...projected.values()];
+  for (const lang of locales)
+    composeModels(
+      outputs.filter((o) => o.locale === lang),
+      assets,
+      lang
+    );
+  return { inspected, claims, paths: refs.paths, outputs };
 }

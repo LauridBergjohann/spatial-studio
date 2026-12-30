@@ -1,3 +1,4 @@
+import { createReadStream, openAsBlob } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile, writeFile, lstat } from 'node:fs/promises';
 import { join, basename } from 'node:path';
@@ -79,6 +80,15 @@ async function decode(data: Buffer, declared?: string) {
     throw new Error();
   return input.autoOrient().toFormat(meta.format, { quality: 95 }).toBuffer({ resolveWithObject: true });
 }
+export async function verifyBytes(asset: Stored) {
+  if (!/^(?:[a-f0-9-]{36}|[a-f0-9]{64})$/.test(asset.storage_key)) throw Error('Dateischlüssel');
+  const path = join(mediaDirectory(), asset.storage_key);
+  if (!(await lstat(path)).isFile()) throw Error('Datei fehlt');
+  const h = createHash('sha256');
+  for await (const chunk of createReadStream(path)) h.update(chunk);
+  if (h.digest('hex') !== asset.digest) throw Error('Prüfsumme');
+  return path;
+}
 export async function bytes(asset: Stored) {
   if (!/^(?:[a-f0-9-]{36}|[a-f0-9]{64})$/.test(asset.storage_key)) throw new Error();
   const path = join(mediaDirectory(), asset.storage_key);
@@ -96,14 +106,29 @@ export async function imageResponse(id: string, published: boolean, request?: Re
   const asset = (await (published ? reader : db).query<Stored>(query, [id])).rows[0];
   if (!asset) return missing();
   try {
-    const body = await bytes(asset);
+    const pdf =
+      asset.mime === 'application/pdf' ? await openAsBlob(await verifyBytes(asset)) : undefined;
+    const body = pdf ? Buffer.alloc(0) : await bytes(asset);
     const headers = new Headers({
       'Content-Type': asset.mime,
       'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'private, no-store',
-      'Content-Length': String(body.length)
+      'Content-Length': String(pdf?.size ?? body.length)
     });
-    if (published && ['text/vtt', 'video/mp4', 'video/webm'].includes(asset.mime))
+    if (
+      published &&
+      [
+        'text/vtt',
+        'video/mp4',
+        'video/webm',
+        'model/gltf-binary',
+        'application/octet-stream',
+        'application/json',
+        'application/pdf',
+        'text/csv',
+        'application/xml'
+      ].includes(asset.mime)
+    )
       headers.set('Access-Control-Allow-Origin', process.env.WEBSITE_ORIGIN!);
     if (
       asset.mime !== 'text/vtt' &&
@@ -111,15 +136,22 @@ export async function imageResponse(id: string, published: boolean, request?: Re
         (!asset.mime.startsWith('image/') && !asset.mime.startsWith('video/')))
     ) {
       const extension =
-        asset.mime === 'application/pdf'
-          ? 'pdf'
-          : asset.mime === 'model/gltf-binary'
-            ? 'glb'
-            : asset.mime === 'image/vnd.radiance'
-              ? 'hdr'
-              : 'json';
+        asset.mime === 'text/csv'
+          ? 'csv'
+          : asset.mime === 'application/xml'
+            ? 'xml'
+            : asset.mime === 'application/octet-stream'
+              ? 'bin'
+              : asset.mime === 'application/pdf'
+                ? 'pdf'
+                : asset.mime === 'model/gltf-binary'
+                  ? 'glb'
+                  : asset.mime === 'image/vnd.radiance'
+                    ? 'hdr'
+                    : 'json';
       headers.set('Content-Disposition', 'attachment; filename="' + id + '.' + extension + '"');
     }
+    if (pdf) return new Response(request?.method === 'HEAD' ? null : pdf, { headers });
     if (asset.mime.startsWith('video/')) {
       headers.set('Accept-Ranges', 'bytes');
       const range = request?.headers.get('range');

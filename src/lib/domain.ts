@@ -47,7 +47,7 @@ const story = z.strictObject({
         _key: key,
         id: text,
         title: pair,
-        quantity: z.number().int().positive(),
+        quantity: z.number().int().positive().optional(),
         description: optionalPair.optional()
       })
     )
@@ -114,6 +114,7 @@ export const domainSchema = z.discriminatedUnion('domain', [
       scene: file,
       targets: file,
       inspection: file,
+      runtime: file,
       pdf: file,
       csv: file,
       xml: file
