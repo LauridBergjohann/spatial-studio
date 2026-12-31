@@ -6,12 +6,14 @@ const site = process.env.WEBSITE_ORIGIN!,
   shots = process.env.TEST_SHOTS;
 if (shots) assert.ok(isAbsolute(shots));
 assert.match(site, /^http:\/\/127\.0\.0\.1:(?!5183)\d+$/);
+const hardware = process.env.STAGE_BROWSER === 'chrome';
 const browser = await chromium.launch({
+  channel: hardware ? 'chrome' : undefined,
   args: [
     '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
-    '--enable-unsafe-webgpu',
-    '--use-angle=swiftshader',
-    '--enable-unsafe-swiftshader'
+    ...(hardware
+      ? []
+      : ['--enable-unsafe-webgpu', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
   ],
   timeout: 180000
 });
@@ -155,7 +157,7 @@ try {
     await p.clock.pauseAt(new Date((await p.evaluate(() => Date.now())) + 6000));
     advancing = true;
     stepping = advance().catch((err) => console.log('clock stopped', err.message.slice(0, 63)));
-    console.log('Software GPU · clock in steps');
+    console.log(hardware ? 'Chrome' : 'SwiftShader', 'clock in steps');
   }
   for (const [from, to, id] of [
     [home, garage, 'vw-t3-california'],

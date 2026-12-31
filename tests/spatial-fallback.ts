@@ -48,8 +48,11 @@ try {
   }
   await p.setViewportSize({ width: 390, height: 844 });
   await p.emulateMedia({ colorScheme: 'dark' });
-  await p.goto('/en');
+  const english = await p.goto('/en');
+  assert.equal(english?.status(), 200);
+  assert.deepEqual(errors, []);
   const link = p.locator('#welcome a[href="/en/workshop"]');
+  await e(link).toBeVisible();
   await link.focus();
   await e(link).toBeFocused();
   await p.keyboard.press('Enter');

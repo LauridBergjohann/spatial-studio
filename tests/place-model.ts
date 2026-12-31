@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { chromium, expect } from '@playwright/test';
 import { owner } from './browser-owner.ts';
-import { randomUUID } from 'node:crypto';
 import { join, isAbsolute } from 'node:path';
 import { db, transaction } from '../src/lib/server/db.ts';
 import { state, rollback } from '../src/lib/server/publication.ts';
-import { trans, type Fields } from '../src/lib/content.ts';
+import { type Fields } from '../src/lib/content.ts';
 
 assert.equal(process.env.STUDIO_INSTANCE, 'rehearsal');
 const site = process.env.WEBSITE_ORIGIN!,
@@ -45,8 +44,6 @@ const read = async (path: string, status = 200) => {
   assert.equal(r.status, status, path);
   return r;
 };
-const api = async (path: string) =>
-  (await read('/api/pages' + path.slice(3) + '?lang=' + path.slice(1, 3))).json();
 const publish = async (selection: Fields[]) => {
   const candidate = await send({ action: 'prepare', selection });
   assert.ok(candidate.changes.some((x: Fields) => x.impact?.length));

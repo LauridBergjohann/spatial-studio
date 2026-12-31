@@ -119,8 +119,16 @@ export async function websiteWorkflow({ origin, email, password, draft, stop, re
   const parser = await reader.newPage();
   const button = (name: string) => author.getByRole('button', { name, exact: true });
   const field = (name: string) => author.getByLabel(name, { exact: true });
-  const publish = async () => {
+  const submit = async () => {
+    const reply = author.waitForResponse(
+      (r) => r.request().method() === 'POST' && new URL(r.url()).search === '?/publish',
+      { timeout: 90000 }
+    );
     await button('Lokal veröffentlichen').click();
+    assert.equal(await (await reply).finished(), null);
+  };
+  const publish = async () => {
+    await submit();
     await expect(author.locator('.badge')).toHaveText('Veröffentlicht', { timeout: 15000 });
   };
   const save = async () => {
@@ -394,7 +402,7 @@ export async function websiteWorkflow({ origin, email, password, draft, stop, re
     const path = join('.local', database, asset.storage_key);
     const bytes = await readFile(path);
     await unlink(path);
-    await button('Lokal veröffentlichen').click();
+    await submit();
     await expect(author.getByRole('alert')).toContainText('Datei fehlt');
     await checkLive(titles, first);
     assert.equal((await fetch(origin + '/media/' + second)).status, 404);

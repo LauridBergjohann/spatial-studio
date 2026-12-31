@@ -7,13 +7,16 @@ assert.match(site, /^http:\/\/127\.0\.0\.1:(?!5183)\d+$/);
 const grid = await (await fetch(site + '/api/models?lang=de')).json();
 const shots = process.env.TEST_SHOTS;
 if (shots) assert.ok(isAbsolute(shots));
+const hardware = process.env.STAGE_BROWSER === 'chrome';
 const browser = await chromium.launch({
+  channel: hardware ? 'chrome' : undefined,
   args: [
     '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
-    '--enable-unsafe-webgpu',
-    '--use-angle=swiftshader'
+    ...(hardware
+      ? []
+      : ['--enable-unsafe-webgpu', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
   ],
-  timeout: 120000
+  timeout: 180000
 });
 const e = expect.configure({ timeout: 115000 });
 try {

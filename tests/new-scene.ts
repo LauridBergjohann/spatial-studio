@@ -47,12 +47,6 @@ const read = async (path: string, status = 200) => {
 };
 const api = async (path: string) =>
   (await read('/api/pages' + path.slice(3) + '?lang=' + path.slice(1, 3))).json();
-const publish = async (selection: Fields[]) => {
-  const candidate = await send({ action: 'prepare', selection });
-  assert.ok(candidate.changes.some((x: Fields) => x.impact?.length));
-  await send({ action: 'activate', release: candidate.release });
-  return candidate;
-};
 const restore = async () => {
   await transaction(async (c) => {
     const active = await state(c);
@@ -163,6 +157,27 @@ try {
     await e(w.locator('h1')).toHaveCount(1);
     await e(w.locator('[data-spatial-hero]')).toHaveCount(1);
     await e(w.locator('body')).toContainText(draft.description[lang as 'de' | 'en']);
+    await w.evaluate(() => document.fonts.ready);
+    for (const width of [1200, 1366, 1600, 1920, 1670]) {
+      await w.setViewportSize({ width, height: 910 });
+      await e(native).toBeVisible();
+      const bounds = await w.locator('.site-header').evaluate((header) => {
+        const rect = (query: string) => header.querySelector(query)!.getBoundingClientRect();
+        const box = rect('.desktop-menu');
+        const items = [...header.querySelectorAll('.desktop-menu .ps-main-menu > li')];
+        const copy = rect('.satellite .copy');
+        return [
+          items[0].getBoundingClientRect().left - box.left,
+          box.right - items.at(-1)!.getBoundingClientRect().right,
+          copy.left,
+          innerWidth - copy.right
+        ];
+      });
+      assert.ok(
+        bounds.every((v) => v >= -0.5),
+        width + ' ' + bounds.join(' ')
+      );
+    }
     if (shots) await w.screenshot({ path: join(shots, 'Neue-Szene-' + lang + '.png') });
     await w.goBack();
     await e(w).toHaveURL(site + '/' + lang);
