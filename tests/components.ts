@@ -68,7 +68,7 @@ import { localize } from '../src/lib/content.ts';
 const open = async (x: Fields, s: Fields) => {
   await page.goto('/seiten?id=' + x.id + '&section=' + s.id);
   const node = page.locator('#section-' + s.id);
-  await e(node.getByLabel('Titel der Section', { exact: true }).first()).toBeVisible();
+  await e(node.getByLabel('Überschrift', { exact: true }).first()).toBeVisible();
   return node;
 };
 const save = async () => {
@@ -133,7 +133,9 @@ try {
   await button('Karte nach unten').click();
   await e(box.getByLabel('Anfangskarte')).toHaveValue('#1');
   await box.locator('#child-' + b.sections[0].id).click();
-  await box.getByRole('button', { name: /↗/ }).first().click();
+  await box.locator('.ProseMirror a:visible').first().click();
+  await page.keyboard.press('Control+k');
+  await e(page.getByLabel('Linktext', { exact: true })).toHaveValue(/.+/);
   await page.getByLabel('Linktext', { exact: true }).fill('Modellbau ansehen');
   await button('Link übernehmen').click();
   await box.getByLabel('In Block verschieben').selectOption(a.id);
@@ -164,6 +166,9 @@ try {
     const n = page.locator('#section-' + s.id);
     await n.locator('button[aria-expanded]').first().click();
     const title = n.getByLabel('Titel der Section', { exact: true });
+    await e(n.getByLabel('Überschrift', { exact: true }).first()).toBeVisible();
+    if (!(await title.isVisible()))
+      await n.getByRole('button', { name: 'Titel getrennt bearbeiten' }).first().click();
     await e(title).toBeVisible();
     await title.fill('Test ' + s.type);
     await n.getByRole('button', { name: 'Duplizieren', exact: true }).first().click();

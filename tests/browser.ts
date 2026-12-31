@@ -129,6 +129,8 @@ export async function browserWorkflow(
     await code.fill(JSON.stringify({ ...original, customNote: 'Unbekannt' }));
     await button('JSON übernehmen').click();
     await button('Inhalt').click();
+    if (!(await input('Titel der Section').isVisible()))
+      await button('Titel getrennt bearbeiten').click();
     await input('Titel der Section').fill('Sonstiges');
     await button('JSON').click();
     await expect(code).toHaveValue(/Unbekannt/);

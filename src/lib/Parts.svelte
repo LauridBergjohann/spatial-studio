@@ -178,14 +178,31 @@
       delete obj[k];
     }
   }
+  const adjacent = $derived(
+    kind === 'mediaText' || kind === 'video'
+      ? ['media', 'video']
+      : kind === 'carousel' || kind === 'cardGrid'
+        ? ['list']
+        : []
+  );
   function changeMedium(type: string) {
     const old = kind === 'hero' ? (obj.video ? 'video' : obj.image ? 'image' : '') : obj.kind;
-    if (old === type || (old && !confirm('Bisherige Variante für beide Sprachen ersetzen?'))) return;
+    if (old === type) return;
     remember();
-    if (old) delete obj[old];
+    const reserve = (obj._alternatives ??= {});
+    if (old && obj[old]) {
+      if (old !== 'image' || JSON.stringify(obj[old]) !== JSON.stringify(seed('art')))
+        reserve[old] = obj[old];
+      delete obj[old];
+    }
+    const returning = !!reserve[type];
     if (kind === 'media') obj.kind = type;
-    if (type) obj[type] = seed(type === 'image' ? 'art' : type);
-    if (type === 'video' && kind === 'hero') loop(obj.video, true);
+    if (type) {
+      obj[type] = reserve[type] ?? seed(type === 'image' ? 'art' : type);
+      delete reserve[type];
+    }
+    if (!Object.keys(reserve).length) delete obj._alternatives;
+    if (!returning && type === 'video' && kind === 'hero') loop(obj.video, true);
   }
   function loop(video: Fields, yes: boolean) {
     remember();
@@ -261,6 +278,11 @@
           </option>{/if}
       </select>
     </label>
+    {#if obj._alternatives}<small>
+        Aufbewahrt · {Object.keys(obj._alternatives)
+          .map((k) => (({ image: 'Bild', document: 'Dokument', video: 'Video' }) as Fields)[k])
+          .join(', ')}. Beim Zurückwechseln werden die Angaben wiederhergestellt.
+      </small>{/if}
     {#if obj.image}{@render art(obj.image)}{:else if obj.video}{@render child(
         obj.video,
         'video'
@@ -317,11 +339,16 @@
           remember();
           obj.type = e.currentTarget.value;
           if (obj.type === 'point') {
+            if (obj.end) obj._periodEnd = obj.end;
             obj.date = obj.start;
             delete obj.start;
             delete obj.end;
           } else {
             obj.start = obj.date;
+            if (obj._periodEnd) {
+              obj.end = obj._periodEnd;
+              delete obj._periodEnd;
+            }
             delete obj.date;
           }
         }}
@@ -410,7 +437,7 @@
       <!-- The structured editor owns both representations. -->
     {:else if role === 'description'}
       <Intro description {obj} {own} {lang} {remember} />
-    {:else if role === 'text' || role === 'code' || (role === 'description' && (v == null || typeof localize(v, lang) === 'string'))}
+    {:else if role === 'text' || role === 'code'}
       {#if role === 'code'}<label>
           Quelltext<textarea
             spellcheck="false"
@@ -428,9 +455,6 @@
           rows={['description', 'introduction'].includes(k) ? 4 : 0}
           optional
         />
-        {#if role === 'description' && !v}<button onclick={() => enable(k, 'rich')}>
-            Detailtext mit Absätzen
-          </button>{/if}
       {/if}
     {:else if role === 'inline'}
       {#key lang}<Inline {remember} block={obj} field={k} {label} {lang} {own} />{/key}
@@ -496,15 +520,17 @@
         {remember}
       />
     {:else if role === 'id' && k !== 'type'}
-      <label>
-        {k === 'id' ? 'Kennung' : 'Technischer Schlüssel'}<input
-          value={v ?? ''}
-          onchange={(e) => {
-            if (k === 'itemKey' && !e.currentTarget.value) delete obj[k];
-            else obj[k] = e.currentTarget.value;
-          }}
-        />
-      </label>
+      <details>
+        <summary>{k === 'id' ? 'Kennung' : 'Technischer Schlüssel'}</summary><label>
+          {k === 'id' ? 'Kennung' : 'Technischer Schlüssel'}<input
+            value={v ?? ''}
+            onchange={(e) => {
+              if (k === 'itemKey' && !e.currentTarget.value) delete obj[k];
+              else obj[k] = e.currentTarget.value;
+            }}
+          />
+        </label>
+      </details>
     {:else if role === 'action[]'}
       <Actions {obj} {own} {lang} {remember} />
     {:else if role.endsWith('[]')}
@@ -543,8 +569,7 @@
           </small>
         {:else if v}
           {#if role === 'art'}{@render art(v)}
-          {:else if role === 'rich' || role === 'description'}<strong>{label}</strong>
-            {#if k === 'introductionContent'}<small>Hat Vorrang vor der Einführung.</small>{/if}
+          {:else if role === 'rich'}<strong>{label}</strong>
             <Blocks obj={v[lang] ?? v} {own} {lang} {remember} single={!!v[lang]} />
           {:else}{@render child(v, role)}{/if}
           {#if !['clip', 'video', 'controls'].includes(role) && !(kind === 'mediaText' && role === 'media')}<button
@@ -556,11 +581,33 @@
         {:else}<button onclick={() => enable(k, role)}>+ {label}</button>{/if}
       {/if}
     {/if}
+    {#if adjacent.includes(k) && Object.keys(variants).length}<div class="setting">
+        <strong>{k === 'list' ? 'Darstellung der Liste' : 'Position und Darstellung'}</strong><Options
+          {obj}
+          fields={variants}
+          {remember}
+        />
+      </div>{/if}
   {/each}
-  {#if Object.keys(variants).length}<Options {obj} fields={variants} {remember} />{/if}
+  {#if !adjacent.some((k) => k in fields) && Object.keys(variants).length}<Options
+      {obj}
+      fields={variants}
+      {remember}
+    />{/if}
 </div>
 
 <style>
+  .setting {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    background: #f4f8fa;
+    border-radius: 9px;
+    padding: 12px;
+  }
+  .setting strong {
+    font-size: 13px;
+  }
   .parts {
     display: grid;
     min-width: 0;

@@ -237,6 +237,7 @@ export async function prepare(c: Client, selection: Selection[], options: Option
         }
       } else if (value && typeof value === 'object') {
         for (const [k, v] of Object.entries(value)) {
+          if (k === '_alternatives') continue;
           if (k === 'list' && (value as Fields).type === 'cardGrid' && (value as Fields).modelQuery)
             continue;
           visit(v, k === 'de' || k === 'en' ? field : k);

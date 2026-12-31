@@ -9,6 +9,7 @@
   import SectionForm from './SectionForm.svelte';
   let {
     obj,
+    parentLevel,
     own,
     assets,
     lang,
@@ -16,6 +17,7 @@
     uploading = $bindable()
   }: {
     obj: Fields;
+    parentLevel: number;
     own: string;
     assets: Asset[];
     lang: Locale;
@@ -96,6 +98,7 @@
           onclick={() => {
             remember();
             move(b.sections, j, j - 1);
+            void open(row.id);
           }}
         >
           ↑
@@ -104,6 +107,7 @@
           onclick={() => {
             remember();
             move(b.sections, j, j + 1);
+            void open(row.id);
           }}
         >
           ↓
@@ -147,9 +151,9 @@
             Entfernen
           </button>
         </div>
-        <SectionForm section={row} {own} {assets} {lang} {remember} bind:uploading />
+        <SectionForm {parentLevel} section={row} {own} {assets} {lang} {remember} bind:uploading />
         <details>
-          <summary>Gestaltung</summary><SectionForm
+          <summary>Abschnittslayout</summary><SectionForm
             section={row}
             {own}
             {assets}

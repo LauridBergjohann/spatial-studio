@@ -215,8 +215,11 @@ export function inspect(
     let linked: Item | undefined;
     for (const [name, value] of Object.entries(obj)) {
       const pointer = p + '/' + escapePart(name);
-      if (obj.type === 'cardGrid' && obj.modelQuery && (name === 'modelQuery' || name === 'list')) {
-        if (name === 'list') {
+      if (
+        name === '_alternatives' ||
+        (obj.type === 'cardGrid' && obj.modelQuery && (name === 'modelQuery' || name === 'list'))
+      ) {
+        if (name === 'list' || name === '_alternatives') {
           // A dormant card is stored, but never a delivery entitlement.
           function retain(v: unknown, path: string) {
             if (v && typeof v === 'object')

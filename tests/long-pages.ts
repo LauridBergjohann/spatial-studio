@@ -26,7 +26,7 @@ try {
     await e(
       page
         .locator('#section-' + section.id)
-        .getByLabel('Titel der Section', { exact: true })
+        .getByLabel('Überschrift', { exact: true })
         .first()
     ).toBeVisible();
     const elapsed = performance.now() - start;

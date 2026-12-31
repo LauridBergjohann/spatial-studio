@@ -1,0 +1,10 @@
+# Abschnitte · 0.9 C
+
+`SectionForm` ist der gemeinsame Einstieg für Seiten und Beiträge einschließlich Grid-Kindern. `HeadingFields` zeigt den sichtbaren Text und die wirksamen Optionen. Der geometrische Katalog bleibt maßgeblich für die Ausgabe. Die Formularansicht trennt davon die drei Überschriftenoptionen. Die übrigen Einstellungen betreffen die gesamte Section.
+
+* Der Titel dient der Gliederung, der Registrierung und gegebenenfalls dem zugänglichen Namen des Abschnitts. Nur Heading und Hero verwenden bei fehlender Überschrift den Titel als Ersatz. Eine leere sichtbare Überschrift löst in den übrigen Typen keine automatische Übernahme aus.
+* Gleiche vorhandene Texte sind als gemeinsame Eingabe gekennzeichnet. Mit „Titel getrennt bearbeiten“ lässt sich der Gliederungstitel unabhängig setzen. Bei verschiedenen Texten verlangt die Übernahme eine bewusste Auswahl. Maßgeblich sind die Werte je Sprache. Es gibt keinen zusätzlichen Synchronisationszustand im veröffentlichten Dokument.
+* Die Ebene ist die HTML-Semantik. Ohne lokalen Wert beginnt sie bei H2. Ein Grid mit sichtbarer Überschrift vererbt die nächste Ebene bis H6. Optische Größen hängen von Typ und Variante ab. Eine Vorgabe ist kein gespeicherter Wert. Die Ausrichtung ist standardmäßig links. HeroSection in Page Sections 0.14 übergibt keinen Wert für `align` an Heading. Ein Hero mit `headingAlign: 'right'` ist das kleinste Beispiel. Der Editor erklärt diese Einschränkung und zeigt dort keine unwirksame Auswahl an.
+* Sprachtexte gelten für die aktive Sprache. Aufbau und Optionen gelten für beide Sprachen. Beim Wechsel der Medienart werden frühere Angaben in `_alternatives` aufbewahrt und beim Zurückwechseln verwendet. Diese Daten werden im Medienindex erfasst und aus der Ausgabe ausgeschlossen. Die Mediathek kann die inaktiven Dateien deshalb schützen.
+
+`npm run test:heading` benötigt eine isolierte Wiederherstellung und die Testwebsite. Die Probe ändert die Überschriftenebene unabhängig von Schriftgröße und Ausrichtung, prüft die berechnete Größe, das Dokument, die vererbten Seitenbilder und den Rücksprung. `tests/components.ts` deckt alle 16 Typen ab.

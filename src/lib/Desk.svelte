@@ -506,7 +506,7 @@
                   remember={checkpoint}
                 />
                 <details>
-                  <summary>Gestaltung</summary><SectionForm
+                  <summary>Abschnittslayout</summary><SectionForm
                     section={s}
                     own={id}
                     {lang}

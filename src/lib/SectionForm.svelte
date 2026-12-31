@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Fields, Section, Asset, Locale } from './content.ts';
   import { localize, resolveSections } from './content.ts';
+  import HeadingFields from './HeadingFields.svelte';
   import Options from './Options.svelte';
   import { entry, geometry } from './catalogue.ts';
   import Field from './Field.svelte';
@@ -16,6 +17,7 @@
     assets,
     own,
     layout = false,
+    parentLevel = 2,
     uploading = $bindable(),
     remember = () => {}
   }: {
@@ -24,9 +26,13 @@
     assets: Asset[];
     own: string;
     layout?: boolean;
+    parentLevel?: number;
     uploading: boolean;
     remember?: () => void;
   } = $props();
+  const layoutFields = Object.fromEntries(
+    Object.entries(geometry).filter(([k]) => !k.startsWith('heading') && k !== 'style')
+  );
   let variants = $state<Record<string, boolean>>({});
   let faults = $derived(
     (['de', 'en'] as const).map((l) => {
@@ -66,12 +72,16 @@
   <div class="section-form">
     <small>Text · {lang.toUpperCase()} &nbsp; / &nbsp; Aufbau · DE + EN</small>
     {#if layout}
-      <Options obj={s} fields={geometry} {remember} />
+      <Options obj={s} fields={layoutFields} {remember} />
+      <details>
+        <summary>Eigene Maße und Farbe</summary><Options
+          obj={s}
+          fields={{ style: 'style' }}
+          {remember}
+        />
+      </details>
     {:else}
-      <Field obj={s} field="title" label="Titel der Section" {lang} rows={2} />
-      {#if entry(s.type)}
-        <Field obj={s} field="headline" label="Überschrift" {lang} optional />
-      {/if}
+      {#key s}{#key lang}<HeadingFields {s} {lang} {parentLevel} {remember} />{/key}{/key}
       <details ontoggle={(e) => (variants.intro = e.currentTarget.open)}>
         <summary>Dachzeile und Einführung</summary>
         <Field obj={s} field="eyebrow" label="Dachzeile" {lang} optional />
@@ -133,17 +143,36 @@
           {remember}
         />
         <Actions obj={s} {own} {lang} {remember} />
-      {:else if s.type === 'grid'}<Grid obj={s} {own} {lang} {assets} {remember} bind:uploading />
+      {:else if s.type === 'grid'}<Grid
+          parentLevel={localize(s.headline, lang)
+            ? Math.min(6, (s.headingLevel ?? parentLevel) + 1)
+            : (s.headingLevel ?? parentLevel)}
+          obj={s}
+          {own}
+          {lang}
+          {assets}
+          {remember}
+          bind:uploading
+        />
       {:else}
         {#if s.type === 'panel'}<Blocks obj={s} {own} {lang} {remember} />{/if}
         <Parts obj={s} kind={s.type} base {own} {lang} {assets} {remember} bind:uploading />
       {/if}
     {/if}
 
-    {#if !layout}<small>{faults.join(' · ')}</small>{/if}
+    {#if !layout}<small class={{ invalid: faults.some((f) => !f.endsWith('✓')) }}>
+        {faults.join(' · ')}
+      </small>{/if}
   </div>{/if}
 
 <style>
+  .invalid {
+    color: #8e400c;
+    background: #fff3dc;
+    border-radius: 6px;
+    padding: 8px;
+    overflow-wrap: anywhere;
+  }
   .section-form {
     display: grid;
     min-width: 0;
