@@ -1,4 +1,21 @@
-# Spatial Studio 0.8
+# Spatial Studio 0.9
+
+**Räumliche Inhalte** verbindet Szenen, Objekte und versionierte Dateien mit der bisherigen Redaktion. Eine Platzierung lässt sich unabhängig vom gemeinsam verwendeten Objekt bearbeiten. Seitentext und Links stehen im Lesefluss. Optionen einer Überschrift gehören direkt zum Textfeld. Bei einem Bild wählt der Browser aus den freigegebenen Größen des Motivs.
+
+[Fließtext und Links](docs/0.9/Text.md) · [Abschnitte](docs/0.9/Sections.md) · [Medien](docs/0.9/Medien.md) · [Szeneneditor](docs/0.9/Szeneneditor.md) · [Modell](docs/0.9/Raumkonzept.md) · [Delivery](docs/0.9/Delivery.md) · [Import und Rückweg](docs/0.9/Wechsel.md) · [Abnahme](docs/0.9/Abnahme.md) · [Review](docs/0.9/Review.md) · [Entwicklungsplan](docs/0.9/Entwicklungsplan.md)
+
+## Lokal starten
+
+Auf einer bereits eingerichteten 0.9-Installation im Studio-Ordner ausführen.
+
+~~~powershell
+docker compose up -d --wait
+npm start
+~~~
+
+Im zweiten Terminal in der eigenständigen Website-Testkopie `npm run preview:blog` starten. [Studio öffnen](http://127.0.0.1:5181) und die [Website](http://127.0.0.1:5183/de) parallel aufrufen. Bei einer Inhaltsänderung genügt nach der Freigabe ein Neuladen. Für den Umstieg von 0.8 zuerst [Sicherung und getrennte Übernahme](docs/0.9/Wechsel.md) lesen. Für die bestehende Installation sind weder eine neue Owner-Einrichtung noch ein erneuter Import erforderlich.
+
+## Weitere Bereiche
 
 **Sammlungen** verbindet Modellseiten mit Designern, Serien, Referenzen, Sammlungen und geprüften Bausätzen. Eine Freigabe aktualisiert Karten, Detail, Downloads, Suche, Teilen-Link und Sitemap in beiden Sprachen. Die laufende lokale Testwebsite zeigt den neuen Stand beim nächsten Abruf.
 
@@ -14,7 +31,7 @@ Seiten und Beiträge teilen sich einen zweisprachigen Editor für die 16 eingeba
 
 [Abnahmetests](docs/0.4/Abnahme.md) · [Datenmodell und API](docs/0.4/Kern-0.4b.md) · [Übernahme und Rückkehr](docs/0.4/Wechsel.md) · [Historischer Plan](docs/0.4/Spatial-Studio-Entwicklungsplan-0.4b.md)
 
-**Bestehende Installation von 0.8** · Mit der passenden lokalen Konfiguration genügen `docker compose up -d --wait` und `npm start`. In der getrennten Website-Kopie `npm run preview:blog` ausführen. Vor dem Wechsel von 0.7 die [getrennte Wiederherstellung](docs/0.8/Rueckweg.md) und den [Import](docs/0.8/Import.md) lesen. Für frühere Installationen die jeweiligen Zwischenschritte beachten. Keine weitere Owner-Einrichtung und kein erneuter Quellenimport.
+## Neuinstallation
 
 Lokale Redaktion für Deutsch und Englisch mit SvelteKit, Better Auth, Page Sections 0.14 und PostgreSQL 18. Eine Freigabe aktualisiert beide Sprachen und die Medien gemeinsam. Die lokale Website-Kopie zeigt neue Freigaben nach einem normalen Neuladen. Es gibt keine Verbindung zur produktiven Website.
 
@@ -33,7 +50,7 @@ npm run migrate
 npm run owner
 ```
 
-`setup` erzeugt einmalig eine private `.env` mit zufälligen, voneinander unabhängigen Schlüsseln. Die Datei zusammen mit den lokalen Daten aufbewahren. `migrate` spielt die nummerierten SQL-Dateien aus `migrations/` in einer Transaktion ein. Der PostgreSQL-Port ist ausschließlich über `127.0.0.1:5486` erreichbar.
+`setup` erzeugt einmalig eine private `.env` mit zufälligen, voneinander unabhängigen Schlüsseln. Die Datei zusammen mit den lokalen Daten aufbewahren. `migrate` spielt die nummerierten SQL-Dateien aus `migrations/` in einer Transaktion ein. Der PostgreSQL-Port ist ausschließlich über `127.0.0.1:5487` erreichbar.
 
 Bei `owner` eine lokale E-Mail-Adresse und zweimal ein Passwort mit 12 bis 128 Zeichen eingeben. Die Eingabe des Passworts bleibt unsichtbar. Es wird keine E-Mail verschickt. Es gibt genau ein Konto. Die Einrichtung ist nur im Terminal möglich.
 
@@ -87,7 +104,7 @@ npm start
 4. **Speichern** hält den Beitrag privat. Mit `npm run client -- de` den veröffentlichten Stand überprüfen. Im Freigabevergleich nur die gewünschten Fassungen auswählen, beide Sprachen prüfen und aktivieren.
 5. Die Abfrage im zweiten Terminal wiederholen und die Website neu laden. Für das Anlegen eines weiteren Modells dem [Rundgang](docs/0.8/Rundgang.md) folgen.
 
-Zum Beenden im Serverterminal Strg+C drücken. `docker compose stop` stoppt die Datenbank. Das Volume bleibt erhalten. Für eine vollständige Sicherung gehören das Datenbank-Volume, `.local/studio-08/` und die private Konfiguration zusammen.
+Zum Beenden im Serverterminal Strg+C drücken. `docker compose stop` stoppt die Datenbank. Das Volume bleibt erhalten. Für eine vollständige Sicherung gehören das Datenbank-Volume, `.local/studio-09/` und die private Konfiguration zusammen.
 
 ## Content Delivery API v1
 
@@ -157,7 +174,7 @@ Fehler liefern JSON mit `error`. Fehlende oder falsche Schlüssel ergeben 401, f
 
 ## Prüfen
 
-Die [Abnahme von 0.8](docs/0.8/Abnahme.md) enthält den vollständigen Ablauf mit isolierten Datenbanken, den Website-Proben und den benötigten Ausgangsständen.
+Die [Abnahme von 0.9](docs/0.9/Abnahme.md) enthält den vollständigen Ablauf mit isolierten Datenbanken, den Website-Proben und den benötigten Ausgangsständen.
 
 Docker starten, `npm run setup` und `docker compose up -d --wait` ausführen. Falls Chromium für Playwright fehlt, einmalig `npx playwright install chromium` ausführen.
 
