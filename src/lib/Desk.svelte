@@ -207,6 +207,8 @@
       });
   }
   async function send(action: string, values: Fields = {}) {
+    const original = d,
+      snapshot = action === 'save' ? JSON.stringify(original) : '';
     const x = await request('', {
       action,
       id,
@@ -216,6 +218,11 @@
     });
     const section = action === 'save' && !menus ? selected : undefined;
     await load(x.id ?? id);
+    if (snapshot && JSON.stringify(original) !== snapshot) {
+      detail.draft = original;
+      hint = 'Stand gespeichert · weitere Eingaben noch offen';
+      return;
+    }
     if (section && d.sections?.some((s: Fields) => s.id === section)) await focusSection(section);
     hint = action === 'save' ? 'Entwurf gespeichert' : 'Struktur aktualisiert';
     if (action === 'create' || action === 'duplicate') tab = 'Details';

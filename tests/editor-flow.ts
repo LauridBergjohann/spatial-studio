@@ -55,10 +55,10 @@ try {
   const value = 'Lokale Segelprobe ' + pilot.version;
   await page.goto('/seiten?id=' + pilot.id);
   const field = page.getByLabel('Absatz 1', { exact: true });
-  await e(field).toHaveValue(paragraph.de);
+  await e(field).toHaveText(paragraph.de);
   await field.fill(value);
   await button('EN').click();
-  await e(field).toHaveValue(paragraph.en);
+  await e(field).toHaveText(paragraph.en);
   await button('DE').click();
   await button('Gliederung').click();
   await button('Section hinzufügen').click();
@@ -66,7 +66,7 @@ try {
   await page.getByRole('dialog').getByRole('button', { name: 'Bild', exact: true }).press('Enter');
   await e(page.locator('.tree-row')).toHaveCount(pilot.draft.sections.length + 1);
   await button('↶ Rückgängig').click();
-  await e(field).toHaveValue(value);
+  await e(field).toHaveText(value);
   await e(page.locator('.tree-row')).toHaveCount(pilot.draft.sections.length);
   await button('↷ Wiederholen').click();
   await page.getByLabel('Bild für beide Sprachen', { exact: true }).check();
@@ -92,7 +92,7 @@ try {
   paragraph.de = value;
   assert.deepEqual(strip(next.draft.sections[0]), strip(pilot.draft.sections[0]));
   await page.reload();
-  await e(field).toHaveValue(value);
+  await e(field).toHaveText(value);
   await button('Vorschau').click();
   await e(page.frameLocator('iframe').getByText(value, { exact: true })).toBeVisible();
   await page.getByLabel('Vorschausprache').selectOption('en');

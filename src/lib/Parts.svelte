@@ -7,6 +7,7 @@
   import Picture from './Picture.svelte';
   import Field from './Field.svelte';
   import Inline from './Inline.svelte';
+  import Intro from './Intro.svelte';
   import Blocks from './Blocks.svelte';
   import Attachment from './Attachment.svelte';
   import Actions from './Actions.svelte';
@@ -403,6 +404,12 @@
     {const unit = $derived(role.slice(0, -2))}
     {#if (kind === 'cardGrid' && k === 'list' && obj.modelQuery) || (kind === 'hero' && ['image', 'video'].includes(k)) || (kind === 'event' && ((k === 'media' && obj.image) || (k === 'image' && (obj.media || !obj.image))))}
       <!-- Auswahl des Medientyps steuert diese alternativen Felder. -->
+    {:else if k === 'introductionContent'}
+      <Intro {obj} {own} {lang} {remember} />
+    {:else if k === 'introduction' && 'introductionContent' in fields}
+      <!-- The structured editor owns both representations. -->
+    {:else if role === 'description'}
+      <Intro description {obj} {own} {lang} {remember} />
     {:else if role === 'text' || role === 'code' || (role === 'description' && (v == null || typeof localize(v, lang) === 'string'))}
       {#if role === 'code'}<label>
           Quelltext<textarea
@@ -426,7 +433,7 @@
           </button>{/if}
       {/if}
     {:else if role === 'inline'}
-      {#key lang}<Inline block={obj} field={k} {label} {lang} {own} />{/key}
+      {#key lang}<Inline {remember} block={obj} field={k} {label} {lang} {own} />{/key}
     {:else if role === 'href'}
       {#if !obj.downloadFile}<LinkField {obj} label={kind === 'action'} {lang} {own} {remember} />{/if}
     {:else if role === 'span'}<Span {obj} field={k} {remember} />

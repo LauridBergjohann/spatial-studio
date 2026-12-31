@@ -86,10 +86,12 @@ export async function browserWorkflow(
     await input('Überschrift').fill('Eine Überschrift');
     await input('Absatz 1').fill('Absatz eins');
     await button('Absatz hinzufügen').click();
-    await input('Absatz 2').fill('Absatz zwei');
+    await input('Absatz 1').press('Control+End');
+    await page.keyboard.insertText('Absatz zwei');
+    await page.getByText('Absätze und Listen anordnen').click();
     await page.getByRole('button', { name: 'Absatz nach oben' }).last().click();
-    await expect(input('Absatz 1')).toHaveValue('Absatz zwei');
-    await page.getByText('Hervorheben').first().click();
+    await expect(input('Absatz 1').locator('p').first()).toHaveText('Absatz zwei');
+    await page.getByText('Hervorheben').filter({ visible: true }).first().click();
     await add('Bild');
     await input('Bildunterschrift').fill('Bildtext');
     await input('Alt-Text').fill('Foto');

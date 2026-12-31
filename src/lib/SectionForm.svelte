@@ -5,6 +5,7 @@
   import { entry, geometry } from './catalogue.ts';
   import Field from './Field.svelte';
   import Picture from './Picture.svelte';
+  import Intro from './Intro.svelte';
   import Blocks from './Blocks.svelte';
   import Actions from './Actions.svelte';
   import Parts from './Parts.svelte';
@@ -71,37 +72,10 @@
       {#if entry(s.type)}
         <Field obj={s} field="headline" label="Überschrift" {lang} optional />
       {/if}
-      <details>
+      <details ontoggle={(e) => (variants.intro = e.currentTarget.open)}>
         <summary>Dachzeile und Einführung</summary>
         <Field obj={s} field="eyebrow" label="Dachzeile" {lang} optional />
-        <Field obj={s} field="introduction" label="Einführung" rows={3} {lang} optional />
-        {#if s.introductionContent}
-          <small>Der strukturierte Inhalt hat Vorrang.</small>
-          <Blocks
-            obj={s.introductionContent[lang] ?? s.introductionContent}
-            single={!!s.introductionContent[lang]}
-            {own}
-            {lang}
-            {remember}
-          />
-          <button
-            onclick={() => {
-              if (confirm('Strukturierte Einführung in beiden Sprachen entfernen?')) {
-                remember();
-                delete s.introductionContent;
-              }
-            }}
-          >
-            Strukturierte Einführung entfernen
-          </button>
-        {:else}<button
-            onclick={() => {
-              remember();
-              s.introductionContent = { blocks: [{ type: 'paragraph', text: { de: '', en: '' } }] };
-            }}
-          >
-            Strukturierte Einführung hinzufügen
-          </button>{/if}
+        {#if variants.intro}<Intro obj={s} {own} {lang} {remember} />{/if}
       </details>
       {#if s.type === 'richText'}
         <Blocks {remember} {own} obj={s} {lang} />

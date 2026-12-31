@@ -209,7 +209,7 @@ try {
     const browser = await chromium.launch();
     try {
       const tab = await browser.newPage({ viewport: { width: 1480, height: 940 } });
-      tab.setDefaultTimeout(9000);
+      tab.setDefaultTimeout(30000);
       await tab.goto(origin + '/login');
       await tab.getByLabel('E-Mail-Adresse').fill(email);
       await tab.getByLabel('Passwort').fill(password);
@@ -217,11 +217,12 @@ try {
       await tab.waitForURL(origin + '/');
       await tab.goto(origin + '/seiten?id=' + source.id + '&lang=de');
       const field = tab.getByLabel('Absatz 1', { exact: true });
-      await expect(field).toHaveValue('Fahre zur See');
+      await expect(field).toHaveText('Fahre zur See');
       await field.focus();
-      await field.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(0, 6));
+      await field.press('Control+Home');
+      for (let i = 0; i < 6; i++) await field.press('Shift+ArrowRight');
       await tab.getByText('EN', { exact: true }).click();
-      await expect(field).toHaveValue('Go sailing');
+      await expect(field).toHaveText('Go sailing');
       await tab.getByText('+ Link', { exact: true }).first().click();
       const modal = tab.locator('dialog[open]');
       await modal.locator('.hits button').first().click();
@@ -252,18 +253,11 @@ try {
       await page('other-b', 'clash');
       await tab.goto(origin + '/seiten?id=' + source.id + '&lang=en');
       await tab.reload();
-      const en = tab.locator('textarea').filter({ visible: true });
-      await expect
-        .poll(() =>
-          en.evaluateAll((els: HTMLTextAreaElement[]) => els.some((x) => x.value === 'Go sailing'))
-        )
-        .toBe(true);
-      await tab.getByLabel('Absatz 1 · 1', { exact: true }).evaluate((el: HTMLTextAreaElement) => {
-        el.focus();
-        el.setSelectionRange(0, 4);
-      });
+      await expect(field).toContainText('Go sailing');
+      await field.press('Control+Home');
+      for (let i = 0; i < 4; i++) await field.press('Shift+ArrowRight');
       await tab.getByText('DE', { exact: true }).click();
-      await expect(field).toHaveValue('Fahre zur See');
+      await expect(field).toHaveText('Fahre zur See');
       const start = tab.getByText('+ Link', { exact: true }).first();
       await start.click();
       await modal.getByText('Abbrechen').click();

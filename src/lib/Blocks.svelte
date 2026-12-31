@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Rich from './Rich.svelte';
+  import { groups, changeRows } from './flows.ts';
   import Blocks from './Blocks.svelte';
   import Inline from './Inline.svelte';
   import Field from './Field.svelte';
@@ -26,6 +28,12 @@
   function add(type: string) {
     remember();
     const v = { type, _key: crypto.randomUUID() };
+    if (type === 'paragraph' || type === 'list') {
+      changeRows(obj, lang, single, rows.length, 0, [
+        type === 'list' ? { ...v, items: [''] } : { ...v, text: '' }
+      ]);
+      return;
+    }
     rows.push(
       type === 'paragraph'
         ? { ...v, text: text() }
@@ -39,6 +47,13 @@
                   type === 'itemList' ? [{ id: 'item-' + crypto.randomUUID(), title: text() }] : [text()]
               }
     );
+  }
+  function arrange(i: number, to: number) {
+    remember();
+    const next = localize(rows, lang);
+    if (to < 0) next.splice(i, 1);
+    else move(next, i, to);
+    changeRows(obj, lang, single, 0, rows.length, next);
   }
   function replace(asText: boolean) {
     if (!confirm('Inhalt in beiden Sprachen ersetzen? Rückgängig bleibt möglich.')) return;
@@ -74,139 +89,127 @@
   }
 </script>
 
+{#snippet order(i: number)}
+  <button aria-label="Absatz nach oben" disabled={!i} onclick={() => arrange(i, i - 1)}>↑</button>
+  <button
+    aria-label="Absatz nach unten"
+    disabled={i === rows.length - 1}
+    onclick={() => arrange(i, i + 1)}
+  >
+    ↓
+  </button>
+  <button
+    aria-label="Absatz entfernen"
+    onclick={() => {
+      if (confirm('Block in ' + lang.toUpperCase() + ' entfernen?')) arrange(i, -1);
+    }}
+  >
+    Entfernen
+  </button>
+{/snippet}
 {#if Array.isArray(rows)}
-  {#each rows as block, i}
+  {#each groups(rows) as group}
+    {const i = $derived(group.start)}
+    {const block = $derived(group.block)}
     <div class="block">
-      {#key block}{#key lang}
-          {#if block.type === 'paragraph'}
-            <Inline {block} {own} label={'Absatz ' + (i + 1)} {lang} single={single || localized} />
-            <div class="between">
-              <label class="inline">
-                <input
-                  type="checkbox"
-                  checked={block.variant === 'lead'}
-                  onchange={(e) => (block.variant = e.currentTarget.checked ? 'lead' : 'default')}
-                />Hervorheben
-              </label>
-              <label class="inline">
-                <input
-                  type="checkbox"
-                  checked={block.variant === 'muted'}
-                  onchange={(e) => (block.variant = e.currentTarget.checked ? 'muted' : 'default')}
-                />Gedämpft
-              </label>
-            </div>
-          {:else if block.type === 'panel'}
-            <Field obj={block} field="title" label="Paneltitel" {lang} optional />
-            <Options obj={block} fields={{ tone: 'tone' }} />
-            <Blocks obj={block} {lang} {own} {remember} single={single || localized} />
-            <Actions obj={block} {own} {lang} {remember} />
-          {:else if block.type === 'itemList'}
-            <Entries
-              obj={block}
-              field="items"
-              kind="part"
-              label="Eintrag"
-              {lang}
-              {remember}
-              create={() => ({ id: 'item-' + crypto.randomUUID(), title: text() })}
-            >
-              {#snippet children(row)}
-                <Field obj={row} field="title" label="Bezeichnung" {lang} />
-                <Field obj={row} field="description" label="Beschreibung" {lang} optional />
-                <Options obj={row} fields={{ quantity: 'number' }} />
-              {/snippet}
-            </Entries>
-          {:else if block.type === 'list' || block.type === 'address'}
-            {const k = $derived(block.type === 'list' ? 'items' : 'lines')}
-            {const split = $derived(!Array.isArray(block[k]))}
-            {const list = $derived(split ? block[k]?.[lang] : block[k])}
-            {#if k === 'items'}<Options obj={block} fields={{ ordered: 'bool' }} />{:else}<Field
+      {#if group.flow}
+        <Rich
+          {own}
+          {lang}
+          {remember}
+          label={'Absatz ' + (i + 1)}
+          rows={localize(rows.slice(i, i + group.size), lang)}
+          change={(v) => changeRows(obj, lang, single, i, group.size, v)}
+        />
+      {:else}
+        {#key block}{#key lang}
+            {#if block.type === 'panel'}
+              <Field obj={block} field="title" label="Paneltitel" {lang} optional />
+              <Options obj={block} fields={{ tone: 'tone' }} />
+              <Blocks obj={block} {lang} {own} {remember} single={single || localized} />
+              <Actions obj={block} {own} {lang} {remember} />
+            {:else if block.type === 'itemList'}
+              <Entries
                 obj={block}
-                field="name"
-                label="Name"
+                field="items"
+                kind="part"
+                label="Eintrag"
                 {lang}
-              />{/if}
-            {#each list ?? [] as line, j}
-              {#key line}<Inline
+                {remember}
+                create={() => ({ id: 'item-' + crypto.randomUUID(), title: text() })}
+              >
+                {#snippet children(row)}
+                  <Field obj={row} field="title" label="Bezeichnung" {lang} />
+                  <Field obj={row} field="description" label="Beschreibung" {lang} optional />
+                  <Options obj={row} fields={{ quantity: 'number' }} />
+                {/snippet}
+              </Entries>
+            {:else if block.type === 'list' || block.type === 'address'}
+              {const k = $derived(block.type === 'list' ? 'items' : 'lines')}
+              {const split = $derived(!Array.isArray(block[k]))}
+              {const list = $derived(split ? block[k]?.[lang] : block[k])}
+              {#if k === 'items'}<Options obj={block} fields={{ ordered: 'bool' }} />{:else}<Field
+                  obj={block}
+                  field="name"
+                  label="Name"
+                  {lang}
+                />{/if}
+              {#each list ?? [] as line, j}
+                <Inline
+                  {remember}
                   block={list}
                   field={String(j)}
                   {own}
                   {lang}
                   label={'Zeile ' + (j + 1)}
                   single={split || single || localized}
-                />{/key}
-              <div class="row">
-                <button
-                  disabled={!j}
-                  onclick={() => {
-                    remember();
-                    move(list, j, j - 1);
-                  }}
-                >
-                  Zeile ↑
-                </button><button
-                  disabled={j === list.length - 1}
-                  onclick={() => {
-                    remember();
-                    move(list, j, j + 1);
-                  }}
-                >
-                  Zeile ↓
-                </button><button
-                  onclick={() => {
-                    remember();
-                    list.splice(j, 1);
-                  }}
-                >
-                  Zeile entfernen
-                </button>
-              </div>
-            {/each}
-            <button
-              onclick={() => {
-                remember();
-                list.push(split ? '' : text());
-              }}
-            >
-              + Zeile
-            </button>
-          {:else}<p>Unbekannter Block · {block.type}</p>
-            <textarea readonly value={JSON.stringify(block, null, 2)}></textarea>{/if}
-        {/key}{/key}
-      <div class="row">
-        <button
-          aria-label="Absatz nach oben"
-          disabled={!i}
-          onclick={() => {
-            remember();
-            move(rows, i, i - 1);
-          }}
-        >
-          ↑
-        </button>
-        <button
-          aria-label="Absatz nach unten"
-          disabled={i === rows.length - 1}
-          onclick={() => {
-            remember();
-            move(rows, i, i + 1);
-          }}
-        >
-          ↓
-        </button>
-        <button
-          aria-label="Absatz entfernen"
-          onclick={() => {
-            if (confirm('Block entfernen?')) {
-              remember();
-              rows.splice(i, 1);
-            }
-          }}
-        >
-          Entfernen
-        </button>
-      </div>
+                />
+                <div class="row">
+                  <button
+                    disabled={!j}
+                    onclick={() => {
+                      remember();
+                      move(list, j, j - 1);
+                    }}
+                  >
+                    Zeile ↑
+                  </button><button
+                    disabled={j === list.length - 1}
+                    onclick={() => {
+                      remember();
+                      move(list, j, j + 1);
+                    }}
+                  >
+                    Zeile ↓
+                  </button><button
+                    onclick={() => {
+                      remember();
+                      list.splice(j, 1);
+                    }}
+                  >
+                    Zeile entfernen
+                  </button>
+                </div>
+              {/each}
+              <button
+                onclick={() => {
+                  remember();
+                  list.push(split ? '' : text());
+                }}
+              >
+                + Zeile
+              </button>
+            {:else}<p>Unbekannter Block · {block.type}</p>
+              <textarea readonly value={JSON.stringify(block, null, 2)}></textarea>{/if}
+          {/key}{/key}
+      {/if}
+      {#if group.size > 1}<details>
+          <summary>Absätze und Listen anordnen</summary>{#each rows.slice(i, i + group.size) as b, j}
+            <div class="row">
+              <small>{b.type === 'list' ? 'Liste' : 'Absatz'} {i + j + 1}</small>{@render order(i + j)}
+            </div>{/each}
+        </details>
+      {:else}<div class="row">{@render order(i)}</div>{/if}
     </div>
   {/each}
   <div class="row">
