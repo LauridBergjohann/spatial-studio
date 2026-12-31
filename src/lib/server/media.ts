@@ -85,7 +85,7 @@ export async function verifyBytes(asset: Stored) {
   const path = join(mediaDirectory(), asset.storage_key);
   if (!(await lstat(path)).isFile()) throw Error('Datei fehlt');
   const h = createHash('sha256');
-  for await (const chunk of createReadStream(path)) h.update(chunk);
+  for await (const chunk of createReadStream(path, { highWaterMark: 1024 * 1024 })) h.update(chunk);
   if (h.digest('hex') !== asset.digest) throw Error('Prüfsumme');
   return path;
 }
@@ -118,6 +118,10 @@ export async function imageResponse(id: string, published: boolean, request?: Re
     if (
       published &&
       [
+        'image/webp',
+        'image/jpeg',
+        'image/png',
+        'image/vnd.radiance',
         'text/vtt',
         'video/mp4',
         'video/webm',

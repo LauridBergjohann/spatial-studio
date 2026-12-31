@@ -9,7 +9,8 @@ import {
   referenceIndex,
   freeze,
   identity,
-  indexRefs,
+  indexBatch,
+  type Edge,
   requireValue,
   syncBlog,
   type Client,
@@ -66,9 +67,10 @@ export async function reindex(c: Client, only?: Item) {
     claims = await prior(c);
   await registerVideos(c, only ? [only] : items);
   const drafts = referenceIndex(items, claims);
+  const batch: { item: Item; refs: Edge[] }[] = [];
+  const add = (item: Item, refs: Edge[]) => batch.push({ item, refs });
   for (const { item, read } of collect(items, drafts, assets, only ? [only] : items, true))
-    await indexRefs(
-      c,
+    add(
       item,
       read.flatMap((r) => [
         ...r.edges,
@@ -77,7 +79,7 @@ export async function reindex(c: Client, only?: Item) {
           .map((f) => ({ ...f, locale: r.l }))
       ])
     );
-  if (only) return;
+  if (only) return indexBatch(c, batch);
   // A source edge describes the frozen source, never its inherited files. Reconstruct in
   // its first sealed selection. Effective usage for each selection lives in release_files.
   const seen = new Set<string>();
@@ -105,8 +107,7 @@ export async function reindex(c: Client, only?: Item) {
     }
     const refs = referenceIndex(selection, aliases);
     for (const { item, read } of collect(selection, refs, historical, sources)) {
-      await indexRefs(
-        c,
+      add(
         item,
         read.flatMap((x) => x.edges)
       );
@@ -122,12 +123,12 @@ export async function reindex(c: Client, only?: Item) {
   for (const item of unattached) {
     const context = [...(baseline ?? []).filter((x) => x.id !== item.id), item];
     const out = collect(context, referenceIndex(context, initialAliases), historical, [item], true)[0];
-    await indexRefs(
-      c,
+    add(
       item,
       out.read.flatMap((r) => r.edges)
     );
   }
+  await indexBatch(c, batch);
 }
 export async function saveBlog(c: Client, draft: Draft, version: number) {
   await registerFiles(c);

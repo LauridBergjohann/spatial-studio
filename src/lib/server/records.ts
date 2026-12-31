@@ -198,25 +198,45 @@ export function canonicalLinks(data: Fields, owner: string, index: Lookup) {
   }
   return walk(data);
 }
-export async function indexRefs(c: Client, item: Item, refs: Edge[]) {
-  const revision = item.revision_id ?? null;
-  // Serialize deletion + replacement for this projection, including the first insert.
-  if (revision) await c.query('SELECT id FROM core_revisions WHERE id=$1 FOR NO KEY UPDATE', [revision]);
-  else
-    await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 42))', [
-      item.id + ':' + (revision ?? 'draft')
+export async function indexBatch(c: Client, work: { item: Item; refs: Edge[] }[]) {
+  if (!work.length) return;
+  const drafts = work.filter(({ item }) => !item.revision_id).map(({ item }) => item.id);
+  const revisions = work.flatMap(({ item }) => (item.revision_id ? [item.revision_id] : []));
+  // Keep the lock namespace of single-document edits. Acquire every lock
+  // before replacing edges, including revisions that have no references.
+  if (drafts.length)
+    await c.query(
+      "SELECT pg_advisory_xact_lock(hashtextextended(id || ':draft',42)) FROM unnest($1::text[]) id ORDER BY id",
+      [drafts]
+    );
+  if (revisions.length)
+    await c.query('SELECT id FROM core_revisions WHERE id=ANY($1) ORDER BY id FOR NO KEY UPDATE', [
+      revisions
     ]);
-  await c.query('DELETE FROM content_refs WHERE source_id=$1 AND revision_id IS NOT DISTINCT FROM $2', [
-    item.id,
-    revision
-  ]);
-  if (!refs.length) return;
   await c.query(
-    `INSERT INTO content_refs(source_id,source_version,revision_id,locale,pointer,role,target_id,anchor,media_id,file_id,issue)
- SELECT $1,$2,$3,locale,pointer,role,target,anchor,medium,file,issue FROM jsonb_to_recordset($4::jsonb)
- AS e(locale text,pointer text,role text,target uuid,anchor text,medium uuid,file uuid,issue text)`,
-    [item.id, item.version, revision, JSON.stringify(refs)]
+    'DELETE FROM content_refs WHERE (revision_id IS NULL AND source_id=ANY($1)) OR revision_id=ANY($2)',
+    [drafts, revisions]
   );
+  const rows = work.flatMap(({ item, refs }) =>
+    refs.map((e) => ({
+      source_id: item.id,
+      source_version: item.version,
+      revision_id: item.revision_id,
+      locale: e.locale,
+      pointer: e.pointer,
+      role: e.role,
+      target_id: e.target,
+      anchor: e.anchor,
+      media_id: e.medium,
+      file_id: e.file,
+      issue: e.issue
+    }))
+  );
+  if (rows.length)
+    await c.query(
+      'INSERT INTO content_refs SELECT * FROM jsonb_populate_recordset(NULL::content_refs,$1)',
+      [JSON.stringify(rows)]
+    );
 }
 export const uuid = z.uuidv7();
 export const fileRef = z.strictObject({ mediaId: uuid, fileId: z.uuid() });

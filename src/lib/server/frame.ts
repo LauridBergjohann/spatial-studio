@@ -65,7 +65,7 @@ export async function published(
  CASE WHEN ($4::text IS NOT NULL AND p.payload->>'id'=$4 AND p.payload->>'template'='model')
  OR p.path=$2 OR ($2 IN ('werkstatt','workshop') AND p.payload->>'id'='vw-t3-california')
  OR ($2 IN ('modellbau','model-making') AND p.payload->>'id'='brick-design')
- THEN p.payload ELSE p.payload-'sections'-'teaserVideo'-'projectLinks'-'model'-'models' END payload
+ THEN p.payload ELSE p.payload-'spatial'-'returnStage'-'modelEnvironment'-'sections'-'teaserVideo'-'projectLinks'-'model'-'models' END payload
  FROM delivery_site s LEFT JOIN delivery_pages p ON p.generation=s.generation AND p.locale=$1
  AND (p.kind IN ('menu','post') OR p.path=$2 OR ($2 IS NULL AND $4::text IS NULL)
  OR (p.payload->>'id'=$4 AND p.payload->>'template'='model')

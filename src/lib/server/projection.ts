@@ -43,6 +43,7 @@ import {
 } from './records.ts';
 import { postOutput, type AssetRow, type Usage } from './posts.ts';
 
+import { checkSpatial, spatialEdges, composeSpatial } from './spatial.ts';
 export type Projection = {
   item: Item;
   locale: Locale;
@@ -94,8 +95,10 @@ export function addresses(items: Item[], prior: Address[], history: Address[] = 
     if (d.kind !== 'post') {
       if (d.kind === 'menu' && d.draft.area) validateMenu(d.draft);
       if (d.kind === 'menu' && d.draft.global) verify(d.draft);
+      if (d.draft.spatial) checkSpatial(d);
       if (d.draft.domain) checkDomain(d);
       const result =
+        d.draft.spatial ||
         (d.kind === 'object' && d.draft.domain) ||
         (d.kind === 'menu' && (d.draft.area || d.draft.global))
           ? { success: true, error: undefined }
@@ -167,6 +170,7 @@ export function inspect(
   assets: Map<string, AssetRow>,
   targets: Map<string, Map<string, Fields>>
 ) {
+  if (item.draft.spatial) return spatialEdges(item, l, context, items, assets, targets);
   if (item.draft.domain) return domainEdges(item, l, items, assets);
   const edges: Edge[] = [],
     files: Usage[] = [];
@@ -519,7 +523,9 @@ export function project(
       for (const f of child.files) files.push({ ...f, pointer: edge.pointer + f.pointer });
     }
     let row: Projection;
-    if (item.draft.domain && item.draft.domain !== 'model') {
+    if (item.draft.spatial)
+      row = { item, locale: l, files: [], payload: { kind: item.draft.spatial, key: item.draft.key } };
+    else if (item.draft.domain && item.draft.domain !== 'model') {
       row = {
         item,
         locale: l,
@@ -627,6 +633,13 @@ export function project(
       outputs.filter((o) => o.locale === lang),
       assets,
       lang
+    );
+  for (const lang of locales)
+    composeSpatial(
+      outputs.filter((o) => o.locale === lang),
+      refs,
+      lang,
+      pinned
     );
   attachImages(outputs, items, assets);
   return { inspected, claims, paths: refs.paths, outputs };

@@ -17,7 +17,7 @@ export function localFiles(obj: unknown) {
         continue;
       }
       const path =
-        /^http:\/\/127\.0\.0\.1:\d{4,5}(\/media\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/.exec(
+        /^http:\/\/127\.0\.0\.1:\d{4,5}(\/media\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}(?:\?format=\.(?:loghdr\.webp|hdr))?)$/.exec(
           value
         )?.[1];
       if (path) (obj as Record<string, unknown>)[field] = process.env.ORIGIN + path;
