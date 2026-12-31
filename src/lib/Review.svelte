@@ -212,6 +212,32 @@
         {name(edge.target_id)} · bisher {edge.role} aus {name(edge.source_id)} · {edge.locale}
         {edge.pointer}
       </small>{/each}
+    {#if data.files?.length}
+      <details open>
+        <summary>Dateien im Stand · {data.files.length}</summary>
+        {#each data.files as file}<small>
+            {file.added ? 'Hinzu' : 'Entfällt'} · {file.name} · {file.id.slice(-8)}
+          </small>{/each}
+      </details>
+    {/if}
+    {#if data.changes.some((x: Fields) => x.impact?.length) || data.overrides?.length}
+      <h3>Räumliche Änderungen</h3>
+      {#each data.overrides ?? [] as row}
+        <small>{name(row.id)} · {row.key} · {row.fields.join(' · ')}</small>
+      {/each}
+      {#each data.changes.filter((x: Fields) => x.impact?.length) as row}
+        <details open={row.lang === lang}>
+          <summary>
+            {name(row.id)} · {row.lang.toUpperCase()} · {data.selection.some(
+              (s: Fields) => s.id === row.id
+            )
+              ? 'direkt'
+              : 'indirekt'}
+          </summary>
+          {#each row.impact as note}<small>{note}</small>{/each}
+        </details>
+      {/each}
+    {/if}
     {#if current.group_id}
       <h3>{groups[current.group_id as Group][1]}</h3>
       {#each data.changes

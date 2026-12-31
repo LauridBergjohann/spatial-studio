@@ -13,7 +13,7 @@ if (process.argv.includes('--rotate')) {
     [
       'HOST=127.0.0.1',
       'STUDIO_INSTANCE=local',
-      'STUDIO_DB_PORT=5486',
+      'STUDIO_DB_PORT=5487',
       'STUDIO_DATABASE=studio',
       'WEBSITE_ORIGIN=http://127.0.0.1:5183',
       'PORT=5181',

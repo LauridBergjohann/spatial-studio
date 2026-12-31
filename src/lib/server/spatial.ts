@@ -177,7 +177,14 @@ export function composeSpatial(
         requireValue(model, 'Modell nicht in der Übersicht');
         taken.add(key);
         model.base.environmentOptions.placement = pose;
-        return { key: p.key, model: key, pose, hidden: p.hidden, href: link, title: name };
+        return {
+          key: p.key,
+          model: key,
+          pose,
+          hidden: p.hidden,
+          href: link,
+          title: p.label?.[lang] ?? o.name?.[lang] ?? model.name
+        };
       }
       const object: Fields = {
         ...data,

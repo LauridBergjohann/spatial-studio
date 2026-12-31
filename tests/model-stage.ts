@@ -17,7 +17,7 @@ const browser = await chromium.launch({
 });
 const e = expect.configure({ timeout: 115000 });
 try {
-  for (const i of [0, 5]) {
+  for (const i of grid.models.length === 7 ? [0, 5, 6] : [0, 5]) {
     const model = grid.models[i];
     const p = await browser.newPage({ viewport: { width: 1366, height: 880 }, reducedMotion: 'reduce' });
     p.setDefaultTimeout(110000);
@@ -37,7 +37,10 @@ try {
       await e(p.locator('.guide h3')).toContainText('Schritt 1/');
       await button('Nächster Bauschritt').click();
       await e(p.locator('.guide h3')).toContainText('Schritt 2/');
-      if (shots) await p.screenshot({ path: join(shots, i ? '10-Baufolge.png' : '09-Baufolge.png') });
+      if (shots)
+        await p.screenshot({
+          path: join(shots, i === 6 ? 'Siebtes-Baufolge.png' : i ? '10-Baufolge.png' : '09-Baufolge.png')
+        });
       console.log(i, 'step 2', files.size);
       await p.locator('a[href$="#parts-list"]:visible').first().click();
       const part = p.locator('tbody button[aria-pressed]:visible').first();
@@ -46,7 +49,10 @@ try {
       await e(part).toHaveAttribute('aria-pressed', 'true');
       assert.ok(files.size >= 2);
       console.log(i, 'picked part', files.size, 'files');
-      if (shots) await p.screenshot({ path: join(shots, i ? '12-Teile.png' : '11-Teile.png') });
+      if (shots)
+        await p.screenshot({
+          path: join(shots, i === 6 ? 'Siebtes-Teile.png' : i ? '12-Teile.png' : '11-Teile.png')
+        });
       assert.deepEqual(errors, []);
     } catch (err) {
       console.error('Stage errors', errors.slice(0, 4), files.size);

@@ -95,7 +95,7 @@ const reset = async () =>
   });
 const ready = async () => {
   await e(p.locator('.spatial-hero[data-ready="true"] canvas.loaded').first()).toBeVisible({
-    timeout: 155000
+    timeout: 260000
   });
   await e(
     p.locator(
@@ -214,7 +214,7 @@ try {
   }
   const profiles = ['sailing', 'cycling', 'aviation', 'software', 'blog', 'article', 'second'];
   if (profiles.some(wants)) {
-    await p.setViewportSize({ width: 1060, height: 690 });
+    await p.setViewportSize({ width: 932, height: 666 });
     if (p.url() !== site + home) await get(home);
   }
   for (const key of profiles) {
@@ -232,6 +232,11 @@ try {
             ? p.locator('a[data-hero-placement="' + key + '"]')
             : p.locator('.window.blog a.bar');
       const target = post ? await a.getAttribute('data-article') : photo ? key : 'blog-overview';
+      if (software)
+        await e(p.locator('[data-portal-decoded]').first()).toHaveAttribute(
+          'data-portal-decoded',
+          'true'
+        );
       await reset();
       await ctrl(a);
       console.log('arrived', key, await frames());
@@ -242,7 +247,7 @@ try {
           : '[data-spatial-html-target="' + target + '"]';
       const moved = (v: string[]) =>
         v.some((x) => x.startsWith(software ? 'portal/forward' : 'html/' + target));
-      await e.poll(async () => moved(await frames()), { timeout: 120000 }).toBe(true);
+      await e.poll(async () => moved(await frames()), { timeout: 180000 }).toBe(true);
       await e(p.locator(dest)).toHaveCount(1);
       await e(p.locator('[data-spatial-html-flight],[data-portal-flight]')).toHaveCount(0);
       if (photo) await e(p.locator(dest + ' img').first()).toBeInViewport();

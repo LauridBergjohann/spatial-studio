@@ -179,6 +179,40 @@ async function integrity(c: Client, id: string) {
       })
     );
 }
+// Bind the reviewed working versions of spatial neighbours to the sealed
+// selection without including the contents of any unselected draft.
+function watchSpatial(selection: Selection[], items: Item[], inspected: ReturnType<typeof collect>) {
+  const versions = new Map(items.map((d) => [d.id, d]));
+  const neighbours = new Map<string, Set<string>>();
+  function link(a: string, b: string) {
+    const ids = neighbours.get(a) ?? new Set<string>();
+    ids.add(b);
+    neighbours.set(a, ids);
+  }
+  for (const { item, read } of inspected) {
+    if (!item.draft.spatial) continue;
+    for (const { edges } of read)
+      for (const edge of edges) {
+        const id = edge.target ?? edge.medium;
+        if (!id) continue;
+        link(item.id, id);
+        // Incoming bindings matter for changes to a host, model or shared object.
+        if (edge.role !== 'destination') link(id, item.id);
+      }
+  }
+  const selected = new Set(selection.map((s) => s.id));
+  const scope = new Set(selected);
+  for (const id of scope) for (const next of neighbours.get(id) ?? []) scope.add(next);
+  const watch = [...scope]
+    .filter((id) => !selected.has(id) && versions.has(id))
+    .sort()
+    .map((id) => {
+      const d = versions.get(id)!;
+      return { id, version: d.version, archived: !!(d as Fields).archived_at };
+    });
+  if (watch.length) Object.assign(selection[0], { watch });
+}
+
 export async function prepare(c: Client, selection: Selection[], options: Options = {}) {
   const active = await state(c);
   requireValue(!options.initial || !active.release_id, 'Übernahme bereits aktiv');
@@ -268,7 +302,7 @@ export async function prepare(c: Client, selection: Selection[], options: Option
         a &&
         (!chosen.has(a.media_id) ||
           (explicit.has(d.id) &&
-            (!d.draft.domain ||
+            ((!d.draft.domain && !d.draft.spatial) ||
               (items
                 .find((x) => x.id === a.media_id)
                 ?.draft.variants?.some((v: Fields) => v.source === fileId) &&
@@ -388,6 +422,7 @@ export async function prepare(c: Client, selection: Selection[], options: Option
       else delete o.payload.updatedAt;
     }
   }
+  watchSpatial(selection, items, inspected);
   const id = (
     await c.query(
       'INSERT INTO releases(base_generation,selection,catalog_hash,resolver) VALUES($1,$2,$3,$4) RETURNING id',
@@ -548,6 +583,25 @@ async function flip(c: Client, id: string, rollback?: string, interrupt = false)
     'Veraltete Freigabe. Unterschiede prüfen und neu vorbereiten.'
   );
   if (rollback === undefined) {
+    const watch = r.selection[0]?.watch as
+      { id: string; version: number; archived: boolean }[] | undefined;
+    if (watch?.length) {
+      const found = new Map(
+        (
+          await c.query(
+            'SELECT id,version,source_key,archived_at FROM content_items WHERE id=ANY($1) ORDER BY id FOR NO KEY UPDATE',
+            [watch.map((w) => w.id)]
+          )
+        ).rows.map((d) => [d.id, d])
+      );
+      for (const w of watch) {
+        const d = found.get(w.id);
+        requireValue(
+          d?.version === w.version && !!d.archived_at === w.archived,
+          'Abhängigkeit inzwischen verändert · ' + (d?.source_key ?? w.id) + ' · Vergleich neu erstellen'
+        );
+      }
+    }
     for (const s of [...r.selection].sort((a, b) => a.id.localeCompare(b.id))) {
       const d = (await c.query('SELECT * FROM content_items WHERE id=$1 FOR UPDATE', [s.id])).rows[0];
       requireValue(

@@ -57,7 +57,12 @@ try {
     const grid = await json('/api/models?lang=' + l, 'overview');
     assert.equal(grid.models.length, 6);
     assert.ok(!JSON.stringify(grid).includes('"inventory"'));
-    const placements = grid.scene.placements;
+    const all = grid.scene.placements;
+    const placements = grid.content?.spatial ? all.filter((p: Fields) => p.model) : all;
+    if (grid.content?.spatial) {
+      assert.equal(all.length, 7);
+      assert.equal(all.filter((p: Fields) => !p.model).length, 1);
+    }
     assert.equal(new Set(placements.map((p: Fields) => JSON.stringify(p.position))).size, 6);
     assert.deepEqual(
       grid.list.map((x: Fields) => x.href),
@@ -73,7 +78,7 @@ try {
       assert.equal(d.content.sharePath, p.sharePath);
       assert.equal(d.breadcrumb.at(-1).label, d.name);
       assert.equal(d.element.geometry.low.url, m.geometry);
-      assert.equal(placements[i].id, m.id);
+      assert.equal(placements[i].model ?? placements[i].id, m.id);
       const search = await json('/api/search?lang=' + l + '&q=' + encodeURIComponent(m.name), 'search');
       assert.equal(search.models.filter((v: Fields) => v.href === m.href).length, 1);
       assert.equal(sitemap.split(m.href + '</loc>').length, 2);

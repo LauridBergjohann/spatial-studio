@@ -151,7 +151,61 @@ export async function ingestScenes(c: Client, path: string, root: string, signat
   const inventory = (
     await c.query('SELECT id,version,source_key,origin,draft FROM content_items ORDER BY id')
   ).rows;
-  const working = digest([current, inventory]);
+  // The private report identifies reviewed groups, never arbitrary release members.
+  const sourceReceipt = process.env.STUDIO_PICTURE_RECEIPT;
+  const receiptSelection = sourceReceipt
+    ? z
+        .object({
+          changes: z.int().nonnegative(),
+          uncertain: z.array(z.unknown()).length(0),
+          selection: z.array(z.strictObject({ id: z.uuid(), version: z.int().positive() })),
+          report: z.array(
+            z.object({
+              src: z.uuid(),
+              dst: z.uuid(),
+              role: z.enum(['small', 'thumbnail']),
+              reason: z.string().optional().nullable()
+            })
+          )
+        })
+        .parse(JSON.parse((await readFile(sourceReceipt, 'utf8')).replace(/^\uFEFF/, '')))
+    : undefined;
+  const pictures = receiptSelection?.selection ?? [];
+  requireValue(
+    !receiptSelection || pictures.length === receiptSelection.changes,
+    'Bildprotokoll unvollständig'
+  );
+  if (!inventory.some((x) => x.origin === 'spatial:scene')) {
+    for (const picture of pictures) {
+      const live = rows.find((x) => x.id === picture.id && x.kind === 'media');
+      const next = inventory.find((x) => x.id === picture.id);
+      requireValue(
+        live && next?.version === picture.version,
+        'Bildgruppe nicht mehr aktuell · ' + picture.id
+      );
+      const { variants = [], ...meta } = next.draft;
+      const { variants: existing = [], ...original } = live.draft;
+      requireValue(
+        equal(meta, original) &&
+          equal(existing, variants.slice(0, existing.length)) &&
+          variants.length > existing.length,
+        'Weitere Medienänderungen · ' + picture.id
+      );
+      for (const v of variants.slice(existing.length))
+        requireValue(
+          v.proof === 'model' &&
+            receiptSelection?.report.some(
+              (p) =>
+                !p.reason &&
+                p.src === v.source &&
+                p.dst === v.file &&
+                v.role === (p.role === 'small' ? 'width' : 'thumbnail')
+            ),
+          'Zuordnung prüfen · ' + picture.id
+        );
+    }
+  }
+  const working = digest([current, inventory, pictures]);
   const plan = digest([hash, working]);
   if (signature) requireValue(plan === signature, 'Plan veraltet · Quelle oder Arbeitsstand geändert');
   const resolve = (key: string) => {
@@ -175,6 +229,7 @@ export async function ingestScenes(c: Client, path: string, root: string, signat
   const counts = {
     scenes: list,
     resources: files.size,
+    pictureGroups: pictures.length,
     geometries: [...files.values()].filter((x) => x.facts.role === 'geometry').length,
     source: hash,
     working,
@@ -195,6 +250,7 @@ export async function ingestScenes(c: Client, path: string, root: string, signat
     throw Error('Bestand weicht ab · ' + conflicts.join(', '));
   }
   const changes =
+    pictures.length +
     files.size +
     keys.length +
     new Set(keys.flatMap((k) => input[k].placements.map((p: Fields) => p.object.id))).size;
@@ -385,7 +441,7 @@ export async function ingestScenes(c: Client, path: string, root: string, signat
       portal: extra
     });
   }
-  const selection = created.map(({ id, version }) => ({ id, version }));
+  const selection = [...pictures, ...created.map(({ id, version }) => ({ id, version }))];
   await reindex(c);
   const candidate = await prepare(c, selection);
   await c.query('INSERT INTO spatial_import VALUES ($1,$2,$3,$4)', [

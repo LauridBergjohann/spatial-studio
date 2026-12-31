@@ -1,4 +1,4 @@
-name: spatial-studio-collections
+name: spatial-studio-scenes
 services:
   db:
     image: postgres:18-alpine
@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: studio_admin
       POSTGRES_PASSWORD: ${STUDIO_DB_PASSWORD:?npm run setup}
     ports:
-      - "127.0.0.1:5486:5432"
+      - "127.0.0.1:5487:5432"
     volumes:
       - studio-data:/var/lib/postgresql
     healthcheck:

@@ -183,12 +183,16 @@ try {
     const matches = g.models.filter((m: Fields) => m.id === key);
     assert.equal(g.list.length, 7);
     assert.equal(matches.length, 1);
+    const placements = g.content?.spatial
+      ? g.scene.placements.filter((p: Fields) => p.model)
+      : g.scene.placements;
+    assert.equal(placements.length, 7);
     for (const read of [
       (x: Fields) => x.id,
       (x: Fields) => x.position,
       (x: Fields) => x.portrait.position
     ])
-      assert.equal(new Set(g.scene.placements.map((x: Fields) => JSON.stringify(read(x)))).size, 7);
+      assert.equal(new Set(placements.map((x: Fields) => JSON.stringify(read(x)))).size, 7);
     const d = await get(key, l);
     share = d.content.sharePath;
     assert.equal(d.name, title[l]);
