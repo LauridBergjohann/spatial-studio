@@ -87,7 +87,8 @@
     uses.filter(
       (u) =>
         u.stage === 'Entwurf' &&
-        ['post', 'page', 'catalog', 'menu'].includes(u.kind) &&
+        ['post', 'page', 'catalog', 'menu', 'object'].includes(u.kind) &&
+        (!u.shared || u.locale === 'de') &&
         !!u.locator &&
         u.file !== file &&
         ['src', 'srcDark', 'poster', 'sourcePdf', 'downloadFile'].includes(u.role)
@@ -818,7 +819,9 @@
               /><span class="mini photo">{@render thumb(file, version.mime, true)}</span>
               <span>
                 <strong>{u.label}</strong><small>
-                  {u.locale.toUpperCase()} · {u.trail || u.section || 'Dokument'} · {role(u)} · {u.pointer}
+                  {u.shared ? 'Gemeinsam · DE und EN' : u.locale.toUpperCase()} · {u.trail ||
+                    u.section ||
+                    'Dokument'} · {role(u)} · {u.pointer}
                   · V{u.n} → V{version.n}
                 </small>{#if u.inherited !== undefined}<small>
                     Geerbt · {u.inherited || '–'} → {adopt && selected.includes(u)

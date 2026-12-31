@@ -1,3 +1,4 @@
+import { recommendations } from '../slots.ts';
 import { selectModels } from '../model-query.ts';
 import { localize, mediaPattern, type Fields, type Locale } from '../content.ts';
 import { requireValue, type Item, type Edge } from './records.ts';
@@ -170,9 +171,10 @@ export function composeModels(outputs: Projection[], assets: Map<string, AssetRo
         items: story.included.items.map(({ _key, ...r }: Fields) => r)
       }
     };
-    m.related = (
-      d.query ? selectModels(source, l, d.query, { id: o.item.id, ...d }, d.related) : d.related
-    ).map((r: Fields) => ({ ...cards.get(r.id), base: byId.get(r.id)!.payload.model.base }));
+    m.related = recommendations(d, source, o.item.id, l).map((r: Fields) => ({
+      ...cards.get(r.id),
+      base: byId.get(r.id)!.payload.model.base
+    }));
     const seen = new Set<string>();
     m.collections = d.collections.map((u: Fields, i: number) => {
       const g = doc(u.id);

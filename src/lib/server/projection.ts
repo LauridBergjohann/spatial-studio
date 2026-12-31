@@ -54,7 +54,7 @@ export type Projection = {
 export function shareKey() {
   return randomBytes(8).toString('base64url').slice(0, 10);
 }
-function anchors(d: Item) {
+function anchors(d: Item, pool: Fields[]) {
   const map = new Map<string, Fields>();
   const add = (id: string, v: Fields) => {
     requireValue(!map.has(id), d.source_key + ' · Anker doppelt ' + id);
@@ -78,7 +78,7 @@ function anchors(d: Item) {
   walk(d.draft.sections ?? []);
   for (const id of [
     ...(d.draft.anchors ?? []),
-    ...generatedAnchors(d.source_key, d.draft.template, d.draft)
+    ...generatedAnchors(d.source_key, d.draft.template, d.draft, pool, d.id)
   ])
     add(id, { id });
   return map;
@@ -216,7 +216,24 @@ export function inspect(
     for (const [name, value] of Object.entries(obj)) {
       const pointer = p + '/' + escapePart(name);
       if (obj.type === 'cardGrid' && obj.modelQuery && (name === 'modelQuery' || name === 'list')) {
-        if (name === 'list') continue;
+        if (name === 'list') {
+          // A dormant card is stored, but never a delivery entitlement.
+          function retain(v: unknown, path: string) {
+            if (v && typeof v === 'object')
+              for (const [k, x] of Object.entries(v)) retain(x, path + '/' + escapePart(k));
+            const file = typeof v === 'string' && mediaPattern.exec(v)?.[1];
+            if (file && assets.get(file)?.media_id)
+              edges.push({
+                pointer: path,
+                locale: l,
+                role: 'retained',
+                file,
+                medium: assets.get(file)!.media_id
+              });
+          }
+          retain(value, pointer);
+          continue;
+        }
         try {
           if (obj.modelQuery.name === 'similar') throw Error('Empfehlungen benötigen ein Modell');
           if (obj.modelQuery.name === 'series') {
@@ -388,9 +405,12 @@ export function collect(
 ) {
   const docs = new Map(items.map((d) => [d.id, d])),
     targets = new Map<string, Map<string, Fields>>();
+  const pool = items
+    .filter((x) => x.draft.domain === 'model' && !(x as Fields).archived_at)
+    .map((x) => ({ ...x.draft, id: x.id }));
   for (const d of items) {
     try {
-      targets.set(d.id, anchors(d));
+      targets.set(d.id, anchors(d, pool));
     } catch (e) {
       if (!drafts) throw e;
       targets.set(d.id, new Map());

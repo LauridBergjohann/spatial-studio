@@ -79,7 +79,18 @@
     <Field obj={d} field="description" label="Beschreibung" rows={4} {lang} />
     <div class="pair">
       <label>Mindestalter<input min="1" type="number" bind:value={d.age} /></label>
-      <label>Position im Katalog<input type="number" min="0" bind:value={d.rank} /></label>
+      <label>
+        Position im Katalog<input
+          type="number"
+          step="1"
+          min="0"
+          max={Number.MAX_SAFE_INTEGER}
+          aria-invalid={!Number.isSafeInteger(d.rank) || d.rank < 0}
+          bind:value={d.rank}
+        />{#if !Number.isSafeInteger(d.rank) || d.rank < 0}<span role="alert">
+            Ganze Zahl ab 0 eingeben. Gespeicherter Wert bleibt erhalten.
+          </span>{/if}
+      </label>
     </div>
     <Attachment
       shared

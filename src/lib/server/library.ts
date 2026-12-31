@@ -227,17 +227,18 @@ export async function detail(c: Client, id: string): Promise<Detail> {
   const posts = new Map(
     (
       await c.query(
-        `SELECT d.id,d.draft,o.payload,o.locale FROM content_items d LEFT JOIN release_outputs o ON o.document_id=d.id AND o.release_id=(SELECT release_id FROM activations WHERE generation=$1) WHERE d.kind IN ('post','page','catalog','menu') AND d.id=ANY($2)`,
+        `SELECT d.id,d.draft,o.payload,o.locale FROM content_items d LEFT JOIN release_outputs o ON o.document_id=d.id AND o.release_id=(SELECT release_id FROM activations WHERE generation=$1) WHERE (d.kind IN ('post','page','catalog','menu') OR d.draft->>'domain'='reference') AND d.id=ANY($2)`,
         [generation, [...new Set(uses.map((u) => u.id))]]
       )
     ).rows.map((r) => [r.id + ':' + r.locale, r])
   );
   for (const use of uses) {
     if (use.stage !== 'Entwurf') continue;
-    const row = posts.get(use.id + ':' + use.locale);
+    const row = posts.get(use.id + ':' + use.locale) ?? posts.get(use.id + ':null');
     if (!row) continue;
     const draft = localize(row.draft, use.locale);
     Object.assign(use, locate(draft, use.pointer));
+    use.shared = !!row.draft.domain;
     use.dirty = !row.payload || use.dirty;
     if (use.role !== 'src') continue;
     const path: string[] = use.pointer.split('/').slice(1, -1);
@@ -301,6 +302,15 @@ function replaceAt(
     (typeof value === 'string' ? value : value?.[p.locale]) === privateUrl(p.file),
     'Fundstelle geändert'
   );
+  if (draft.domain) {
+    requireValue(
+      ['model', 'reference'].includes(draft.domain) && ['poster', 'src'].includes(field),
+      'Gemeinsames Bildfeld prüfen'
+    );
+    node[field] = privateUrl(file);
+    if (field === 'src') for (const k of ['thumbnail', 'small', 'width', 'height']) delete node[k];
+    return;
+  }
   if (
     adopt &&
     field === 'src' &&
@@ -344,7 +354,7 @@ export async function commandFor(input: unknown) {
       for (const id of [...new Set(op.picks.map((x) => x.id))].sort()) {
         const current = (
           await c.query(
-            `SELECT d.*,r.version released_version FROM content_items d LEFT JOIN release_members m ON m.document_id=d.id AND m.release_id=$2 LEFT JOIN core_revisions r ON r.id=m.revision_id WHERE d.id=$1 AND d.kind IN ('post','page','catalog','menu') FOR UPDATE OF d`,
+            `SELECT d.*,r.version released_version FROM content_items d LEFT JOIN release_members m ON m.document_id=d.id AND m.release_id=$2 LEFT JOIN core_revisions r ON r.id=m.revision_id WHERE d.id=$1 AND (d.kind IN ('post','page','catalog','menu') OR d.draft->>'domain'='reference') FOR UPDATE OF d`,
             [id, (await state(c)).release_id]
           )
         ).rows[0];
@@ -364,6 +374,7 @@ export async function commandFor(input: unknown) {
           !op.review || b.version === b.released_version,
           'Andere Entwurfsänderungen. Bitte einzeln im Dokument prüfen.'
         );
+        const changed = new Set<string>();
         for (const p of picks) {
           requireValue(
             p.file !== op.file &&
@@ -380,6 +391,11 @@ export async function commandFor(input: unknown) {
               (!p.locator || locate(localize(b.draft, p.locale), p.pointer).locator === p.locator),
             'Verwendung verschoben. Auswahl erneut prüfen.'
           );
+          if (b.draft.domain) {
+            requireValue(isPhoto(file.mime), 'Bilddatei erwartet');
+            if (changed.has(p.pointer)) continue;
+            changed.add(p.pointer);
+          }
           replaceAt(b.draft, p, file.id, op.adopt);
         }
         if (current.kind !== 'post') {

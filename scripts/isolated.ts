@@ -24,6 +24,7 @@ assert.ok(
     'review-04b',
     'review-05',
     'review-06',
+    'review-08',
     'review-save'
   ].includes(task)
 );

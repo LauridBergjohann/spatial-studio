@@ -40,6 +40,7 @@ export type Card = {
 };
 export type Listing = { rows: Card[]; count: number; collections: string[]; total: number };
 export type Use = {
+  shared?: boolean;
   inherited?: string;
   locator?: string;
   trail?: string;
@@ -76,19 +77,21 @@ export type Detail = {
 };
 export const isPhoto = (mime: string) => ['image/webp', 'image/jpeg', 'image/png'].includes(mime);
 export const role = (u: Use) =>
-  u.pointer.startsWith('/resourceId/')
-    ? 'Geerbt · ' + u.role
-    : u.role === 'preview' && u.pointer.endsWith('/href')
-      ? 'Geerbt'
-      : u.role === 'srcDark'
-        ? 'Dunkel'
-        : u.pointer === '/image/src'
-          ? 'Titelbild'
-          : u.role === 'src'
-            ? u.pointer.includes('/comparison/')
-              ? 'Vergleich ' + (u.pointer.includes('/a/') ? 'A' : 'B')
-              : 'Bild'
-            : u.role;
+  u.role === 'retained'
+    ? 'Manuelle Karte · aufbewahrt'
+    : u.pointer.startsWith('/resourceId/')
+      ? 'Geerbt · ' + u.role
+      : u.role === 'preview' && u.pointer.endsWith('/href')
+        ? 'Geerbt'
+        : u.role === 'srcDark'
+          ? 'Dunkel'
+          : u.pointer === '/image/src'
+            ? 'Titelbild'
+            : u.role === 'src'
+              ? u.pointer.includes('/comparison/')
+                ? 'Vergleich ' + (u.pointer.includes('/a/') ? 'A' : 'B')
+                : 'Bild'
+              : u.role;
 export async function api<T>(url: string, body?: object): Promise<T> {
   const res = await fetch(
     '/library' + url,

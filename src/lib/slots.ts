@@ -1,4 +1,15 @@
 import type { Fields } from './content.ts';
+import { selectModels } from './model-query.ts';
+export function recommendations(d: Fields, pool: Fields[], id: string, lang: 'de' | 'en') {
+  return d.query ? selectModels(pool, lang, d.query, { ...d, id }, d.related ?? []) : (d.related ?? []);
+}
+function hasRecommendations(d: Fields, pool: Fields[], id: string) {
+  try {
+    return recommendations(d, pool, id, 'de').length > 0;
+  } catch {
+    return false;
+  } // Invalid drafts remain editable. Projection rejects the query itself.
+}
 export const slots: Record<string, string> = {
   home: 'Desk und Begrüßung an Position 1 und 2',
   projects: 'Projekt-Hero und Projektbibliothek',
@@ -10,7 +21,13 @@ export const slots: Record<string, string> = {
   'vw-t3-california': 'Modell und Beschreibung'
 };
 // Both the validation pass and the lightweight picker use the effective template.
-export function generatedAnchors(key: string, template?: string, d?: Fields): string[] {
+export function generatedAnchors(
+  key: string,
+  template?: string,
+  d?: Fields,
+  pool: Fields[] = [],
+  id = ''
+): string[] {
   if (template === 'model' && d?.domain === 'model')
     return [
       'description',
@@ -20,7 +37,7 @@ export function generatedAnchors(key: string, template?: string, d?: Fields): st
       'credits',
       'related',
       ...(d.story?.articles?.length ? ['features'] : []),
-      ...(d.related?.length ? ['more-designs'] : []),
+      ...(hasRecommendations(d, pool, id) ? ['more-designs'] : []),
       ...(d.collections ?? []).map((_: unknown, i: number) => 'collection-' + (i + 1))
     ];
   return key === 'brick-design' && template === 'standard' ? ['page-heading', 'brick-builds'] : [];

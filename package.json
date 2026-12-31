@@ -60,6 +60,8 @@
     "collections": "node --env-file=.env scripts/collections.ts",
     "test:review-save": "node scripts/isolated.ts review-save",
     "test:review-07": "node tests/review-07.ts",
+    "test:review-publish": "node tests/review-publish.ts",
+    "test:review-08": "node scripts/isolated.ts review-08",
     "test:resources": "node scripts/isolated.ts resources",
     "test:media": "node scripts/isolated.ts media",
     "test:core": "node scripts/isolated.ts core",

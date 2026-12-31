@@ -35,16 +35,25 @@ export async function catalogue(c: Client, q: URLSearchParams) {
   const result = (await outline(c, new URLSearchParams())) as Fields;
   const domains = (
     await c.query(
-      `SELECT d.id,d.kind,d.source_key,d.version,d.archived_at,d.draft->>'domain' family,d.draft->'title' title,d.draft->>'poster' poster,d.draft->>'designerId' designer,d.draft->>'seriesId' series,d.draft->>'age' age,d.draft->>'rank' rank,d.draft->>'code' code,r.version live,
+      `SELECT d.id,d.kind,d.source_key,d.version,d.archived_at,d.draft->>'domain' family,d.draft->'title' title,d.draft->>'poster' poster,d.draft->>'designerId' designer,d.draft->>'seriesId' series,d.draft->>'age' age,d.draft->'rank' rank,d.draft->>'code' code,r.version live,
  (SELECT count(DISTINCT source_id)::int FROM content_refs WHERE target_id=d.id AND revision_id IS NULL) uses,
  EXISTS(SELECT FROM content_refs f LEFT JOIN file_access a ON a.id=f.file_id WHERE f.source_id=d.id AND f.revision_id IS NULL AND (f.issue IS NOT NULL OR a.allowed=false)) problem
  FROM domain_entries e JOIN content_items d ON d.id=e.id LEFT JOIN release_members m ON m.document_id=d.id AND m.release_id=$1 LEFT JOIN core_revisions r ON r.id=m.revision_id
- ORDER BY (d.draft->>'rank')::bigint,d.draft#>>'{title,de}',d.id`,
+ ORDER BY CASE WHEN jsonb_typeof(d.draft->'rank')='number' THEN (d.draft->>'rank')::numeric END,d.draft#>>'{title,de}',d.id`,
       [active.release_id]
     )
   ).rows;
   const index = new Map<string, Fields>(result.rows.map((v: Fields) => [v.id, v]));
-  for (const x of domains) index.set(x.id, { ...index.get(x.id), ...x });
+  for (const x of domains) {
+    if (
+      x.family === 'model' &&
+      (typeof x.rank !== 'number' || !Number.isSafeInteger(x.rank) || x.rank < 0)
+    ) {
+      x.problem = true;
+      x.rank = Number.MAX_SAFE_INTEGER;
+    }
+    index.set(x.id, { ...index.get(x.id), ...x });
+  }
   return { ...result, rows: [...index.values()] };
 }
 const editable: Record<string, string> = {
@@ -169,6 +178,10 @@ export async function writeDomain(c: Client, q: Fields) {
     'Titel prüfen'
   );
   if (family === 'model') {
+    requireValue(
+      Number.isSafeInteger(d.rank) && d.rank >= 0,
+      'Position im Katalog · Eine ganze Zahl ab 0 eingeben'
+    );
     requireValue(d.position?.parentId !== item.id && !d.position?.home, 'Elternseite prüfen');
     const published = !!(
       await c.query("select from route_claims where document_id=$1 AND namespace='go'", [item.id])

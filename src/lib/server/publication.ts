@@ -236,7 +236,11 @@ export async function prepare(c: Client, selection: Selection[], options: Option
           if (id) fileIds.add(id);
         }
       } else if (value && typeof value === 'object') {
-        for (const [k, v] of Object.entries(value)) visit(v, k === 'de' || k === 'en' ? field : k);
+        for (const [k, v] of Object.entries(value)) {
+          if (k === 'list' && (value as Fields).type === 'cardGrid' && (value as Fields).modelQuery)
+            continue;
+          visit(v, k === 'de' || k === 'en' ? field : k);
+        }
       }
     }
     visit(d.kind === 'post' ? { image: d.draft.image, sections: d.draft.sections } : d.draft);
