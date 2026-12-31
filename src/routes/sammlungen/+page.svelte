@@ -5,6 +5,7 @@
   import Search from '@lucide/svelte/icons/search';
   import Undo from '@lucide/svelte/icons/undo-2';
   import Layers from '@lucide/svelte/icons/layers';
+  import ModelView from '#lib/ModelView.svelte';
   import Nav from '#lib/Nav.svelte';
   import DomainForm from '#lib/DomainForm.svelte';
   import Review from '#lib/Review.svelte';
@@ -128,7 +129,17 @@
     });
   }
   function command(action: string) {
-    if (busy || (dirty && action !== 'save')) return;
+    if (busy || (dirty && !['save', 'discard'].includes(action))) return;
+    if (
+      action === 'discard' &&
+      (!detail?.can_discard ||
+        !confirm(
+          'Entwurf „' +
+            (d?.title?.[lang] || current?.source_key || 'Neuer Eintrag') +
+            '“ für beide Sprachen endgültig verwerfen? Auch ungespeicherte Eingaben gehen verloren. Zugeordnete Medien bleiben erhalten.'
+        ))
+    )
+      return;
     let code: string | null = null;
     if (family === 'reference' && ['create', 'copy'].includes(action)) {
       code = prompt('Eindeutige Referenzkennung');
@@ -141,10 +152,17 @@
         family,
         code,
         generation: list.generation,
+        settingsVersion: detail?.settings?.version,
+        ...(action === 'discard' ? { confirm: true } : {}),
         ...(action === 'create' ? {} : { id, version: detail?.version }),
         ...(action === 'save' ? { draft: d } : {})
       });
       list = await collection();
+      if (action === 'discard' && result.discarded) {
+        await show('');
+        notice = 'Entwurf verworfen';
+        return;
+      }
       const saved = rows.find((x) => x.id === result.id);
       if (saved?.version !== result.version) throw Error('Versionskonflikt beim Nachlesen');
       if (action === 'archive' || action === 'restore') filter = action === 'archive' ? 'Archiv' : '';
@@ -180,6 +198,7 @@
       <h2>Sammlungen</h2>
       <small>Stand {list.generation ?? '…'}</small>
     </div>
+    <a class="link" href="/sammlungen/typen">Felder & Sammlungstypen →</a>
     <div class="types">
       {#each Object.entries(labels) as [key, label]}
         <button aria-pressed={key === family} onclick={() => open('', key as Family)}>
@@ -255,6 +274,9 @@
             <button title="Rückgängig" aria-label="Rückgängig" disabled={!log.length} onclick={undo}>
               <Undo size={16} />
             </button>
+            {#if detail.can_discard}<button class="discard" onclick={() => command('discard')}>
+                Entwurf verwerfen
+              </button>{/if}
             <button disabled={!dirty || !!current.archived_at} onclick={() => command('save')}>
               Speichern
             </button>
@@ -293,7 +315,17 @@
             >
               Modell in Szene öffnen ↗
             </a>{/if}
-          {#key id}<DomainForm {d} {rows} {current} {lang} {tab} {remember} {refresh} {reload} />{/key}
+          {#key id}<DomainForm
+              {d}
+              settings={detail.settings?.draft}
+              {rows}
+              {current}
+              {lang}
+              {tab}
+              {remember}
+              {refresh}
+              {reload}
+            />{/key}
         </article>
         <section>
           {#if d.poster}<img
@@ -301,6 +333,16 @@
               src={d.poster.replace('/private/', '/thumb/')}
               alt="Kartenbild"
             />{/if}
+          {#if family === 'kit' || family === 'model'}
+            <h2>3D-Modell</h2>
+            {const kit = $derived(family === 'kit' ? id : d.kitId)}
+            {#if kit}
+              {#key kit}<ModelView source={kit} title={display(current, lang)} compact />{/key}
+              {#if family === 'model'}<button class="link" onclick={() => (tab = 3)}>
+                  Bausatz ansehen oder wechseln
+                </button>{/if}
+            {:else}<button onclick={() => (tab = 3)}>Bausatz auswählen</button>{/if}
+          {/if}
           <h2>Stand</h2>
           {#each ['de', 'en'] as l}<small>
               {l.toUpperCase()} · {d.title?.[l] &&
@@ -335,6 +377,10 @@
             >
               Auf Website ansehen ↗
             </a>{/if}
+          {#if !detail.can_discard && !current.live && family !== 'kit'}<small>
+              Einträge mit Verweisen, früherer Freigabe, Importbindung oder gesicherter Vorschau bleiben
+              geschützt.
+            </small>{/if}
           <h2>Verwendungen</h2>
           {#each detail.uses as x}
             <a
@@ -375,6 +421,7 @@
             </button>{/each}
         </div>
       </div>
+      {#if notice}<p role="status">{notice}</p>{/if}
       <div class="gallery">
         {#each visible as x (x.id)}
           <button onclick={() => open(x.id)}>
@@ -403,6 +450,9 @@
   />{/if}
 
 <style>
+  button.discard {
+    color: var(--red);
+  }
   .catalog {
     height: calc(100dvh - 68px);
     display: grid;

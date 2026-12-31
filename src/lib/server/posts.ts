@@ -1,5 +1,13 @@
 import { extractSectionText } from '@page-sections/core';
-import { resolvePost, parseDraft, locales, mediaPattern, type Fields, type Locale } from '../content.ts';
+import {
+  resolvePost,
+  parseDraft,
+  localize,
+  locales,
+  mediaPattern,
+  type Fields,
+  type Locale
+} from '../content.ts';
 import { requireValue } from './records.ts';
 import type { Stored } from './media.ts';
 import { searchBody } from './search-body.ts';
@@ -81,6 +89,16 @@ export function postOutput(raw: Fields, lang: Locale, assets: Map<string, AssetR
   requireValue(Date.parse(draft.publishedAt) <= Date.now(), 'Beitragsdatum liegt in der Zukunft.');
   post.image = delivery(post.image, 'art', '/image', assets, files);
   post.sections = delivery(post.sections, 'section[]', '/sections', assets, files);
+  let teaserVideo: Fields | undefined;
+  if (draft.coverVideo) {
+    const v = localize(draft.coverVideo, lang);
+    requireValue(v.src && v.label.trim(), lang.toUpperCase() + ' · Titelvideo und Beschriftung prüfen');
+    teaserVideo = delivery(v, 'video', '/coverVideo', assets, files);
+    const match = mediaPattern.exec(v.src);
+    const file = match ? assets.get(match[1]) : undefined;
+    if (file?.width && file.height)
+      Object.assign(teaserVideo!, { width: file.width, height: file.height });
+  }
   const words =
     extractSectionText(post.sections, { code: true }).match(/[\p{L}\p{N}]+(?:[.’'-][\p{L}\p{N}]+)*/gu)
       ?.length ?? 0;
@@ -88,6 +106,7 @@ export function postOutput(raw: Fields, lang: Locale, assets: Map<string, AssetR
   return {
     payload: {
       ...post,
+      ...(teaserVideo ? { teaserVideo } : {}),
       minutes: Math.max(1, Math.ceil(words / 200)),
       slugs: { de: draft.slugs.de, en: draft.slugs.en }
     },

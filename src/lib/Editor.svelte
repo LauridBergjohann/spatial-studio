@@ -54,6 +54,8 @@
     initial
   }: {
     initial: {
+      projects: import('./content.ts').Fields[];
+      activeVideos: Record<string, string | null>;
       diagnostics: string;
       site: string;
       taken: string[];
@@ -373,6 +375,11 @@
           <button class={['metadata', { active: !section }]} onclick={() => choose('')}>
             <FileText size={17} />Beitragsdaten<ChevronRight size={15} />
           </button>
+          {#if draft.teaserFrom || draft.coverVideo}<button class="metadata" onclick={() => choose('')}>
+              <Monitor size={17} />Titelvideo · {draft.teaserFrom
+                ? 'Projekt'
+                : 'Eigenes Video'}<ChevronRight size={15} />
+            </button>{/if}
           <Outline rows={draft.sections} {lang} {selected} choose={(id) => choose(id)} />
           <button
             class="add"
@@ -491,7 +498,9 @@
               site={start.site}
               taken={start.taken}
               identity={start.identity}
-              {draft}
+              projects={start.projects}
+              activeVideos={start.activeVideos}
+              bind:draft
               {section}
               {lang}
               {assets}
@@ -504,6 +513,18 @@
             {#if !section || full}
               {const cover = $derived(localize(draft.image, lang))}
               <div class="cover">
+                {#if draft.teaserFrom || draft.coverVideo}<button
+                    class="link"
+                    onclick={() => {
+                      full = false;
+                      choose('');
+                    }}
+                  >
+                    <Monitor size={15} /> Titelvideo · {draft.teaserFrom
+                      ? start.projects.find((x) => x.key === draft.teaserFrom)?.title?.[lang] ||
+                        draft.teaserFrom
+                      : 'Eigene Quelle'} · Posteransicht
+                  </button>{/if}
                 <h1>{entry}</h1>
                 <p>{draft.description[lang]}</p>
                 {#if mediaPattern.test(cover.src)}<img
@@ -577,7 +598,9 @@
                 site={start.site}
                 taken={start.taken}
                 identity={start.identity}
-                {draft}
+                projects={start.projects}
+                activeVideos={start.activeVideos}
+                bind:draft
                 {section}
                 {lang}
                 {assets}
@@ -608,7 +631,9 @@
                 site={start.site}
                 taken={start.taken}
                 identity={start.identity}
-                {draft}
+                projects={start.projects}
+                activeVideos={start.activeVideos}
+                bind:draft
                 {section}
                 {lang}
                 {assets}

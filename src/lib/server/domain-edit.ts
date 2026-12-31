@@ -1,3 +1,5 @@
+import { checkValues, configure, preset, records, typeList } from './collection-types.ts';
+import { geometry } from './geometry.ts';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { type Fields, trans, locales } from '../content.ts';
@@ -9,13 +11,16 @@ import { outline } from './structure.ts';
 import { slugFor } from '../routes.ts';
 import { table } from './replacement.ts';
 export async function catalogue(c: Client, q: URLSearchParams) {
+  if (q.has('types')) return typeList(c);
+  if (q.has('entries')) return records(c, q.get('entries')!);
+  if (q.has('geometry')) return geometry(c, q.get('geometry')!);
   if (q.has('kit')) return table(c, q.get('kit')!);
   const active = await state(c);
   if (q.has('id')) {
     const id = uuid.parse(q.get('id'));
     const detail = (
       await c.query(
-        "SELECT draft-'basis' draft,version FROM content_items WHERE id=$1 AND draft ? 'domain'",
+        "SELECT draft-'basis' draft,version,discardable_domain(d) AS can_discard FROM content_items d WHERE id=$1 AND draft ? 'domain'",
         [id]
       )
     ).rows[0];
@@ -30,7 +35,7 @@ export async function catalogue(c: Client, q: URLSearchParams) {
         [id, active.release_id]
       )
     ).rows;
-    return { ...detail, uses };
+    return { ...detail, uses, settings: detail.draft.domain === 'model' ? await preset(c) : undefined };
   }
   const result = (await outline(c, new URLSearchParams())) as Fields;
   const domains = (
@@ -66,6 +71,7 @@ const editable: Record<string, string> = {
   credits: 'title names'
 };
 export async function writeDomain(c: Client, q: Fields) {
+  if (['type', 'entry', 'discardEntry'].includes(q.action)) return configure(c, q);
   await c.query('SELECT pg_advisory_xact_lock(40404)');
   const active = await state(c);
   requireValue(q.generation === active.generation, 'Versionskonflikt · Veröffentlichung geändert');
@@ -115,6 +121,7 @@ export async function writeDomain(c: Client, q: Fields) {
                   ? { names: [] }
                   : {})
           };
+    if (!item && family === 'model') fresh.age = (await preset(c)).draft.ageDefault;
     if (item) {
       Object.assign(fresh, item.draft);
       delete fresh.basis;
@@ -135,6 +142,27 @@ export async function writeDomain(c: Client, q: Fields) {
     return result(await register(c, family, code, fresh));
   }
   requireValue(item, 'Eintrag wählen');
+  if (q.action === 'discard') {
+    requireValue(q.confirm === true, 'Verwerfen zuerst bestätigen.');
+    const { rowCount } = await c.query('SELECT FROM active_release WHERE generation=$1 FOR SHARE', [
+      active.generation
+    ]);
+    requireValue(rowCount, 'Versionskonflikt · Veröffentlichung geändert');
+    const check = await c.query('SELECT discardable_domain(d) ok FROM content_items d WHERE id=$1', [
+      item.id
+    ]);
+    requireValue(
+      check.rows[0]?.ok,
+      'Dieser Eintrag wird verwendet oder hat eine geschützte Fassung. Verwendungen prüfen oder archivieren.'
+    );
+    await c.query('DELETE FROM content_refs WHERE source_id=$1 AND revision_id IS NULL', [item.id]);
+    const removed = await c.query('DELETE FROM content_items WHERE id=$1 AND version=$2 RETURNING id', [
+      item.id,
+      q.version
+    ]);
+    requireValue(removed.rowCount, 'Versionskonflikt · Liste neu laden');
+    return { discarded: true, id: item.id };
+  }
   if (['archive', 'restore'].includes(q.action)) {
     const archive = q.action === 'archive';
     requireValue(family !== 'kit', 'Bausätze bleiben für historische Stände erhalten');
@@ -178,6 +206,12 @@ export async function writeDomain(c: Client, q: Fields) {
     'Titel prüfen'
   );
   if (family === 'model') {
+    const settings = await preset(c);
+    if (q.draft.attributes !== undefined) {
+      requireValue(settings.version === q.settingsVersion, 'Versionskonflikt · Felder neu laden');
+      checkValues(settings.draft.fields, item.draft.attributes, q.draft.attributes);
+      d.attributes = q.draft.attributes;
+    }
     requireValue(
       Number.isSafeInteger(d.rank) && d.rank >= 0,
       'Position im Katalog · Eine ganze Zahl ab 0 eingeben'

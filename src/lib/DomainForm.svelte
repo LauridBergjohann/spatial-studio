@@ -8,6 +8,7 @@
   import Choose from './Choose.svelte';
   import Field from './Field.svelte';
   import Attachment from './Attachment.svelte';
+  import ExtraFields from './ExtraFields.svelte';
   import ModelList from './ModelList.svelte';
   let {
     d,
@@ -16,6 +17,7 @@
     current,
     tab,
     refresh,
+    settings,
     remember,
     reload
   }: {
@@ -24,6 +26,7 @@
     rows: Fields[];
     current: Fields;
     tab: number;
+    settings?: Fields;
     refresh: () => void;
     remember: () => void;
     reload: () => void;
@@ -78,7 +81,14 @@
   {#if model}
     <Field obj={d} field="description" label="Beschreibung" rows={4} {lang} />
     <div class="pair">
-      <label>Mindestalter<input min="1" type="number" bind:value={d.age} /></label>
+      <label>
+        {settings?.ageLabel ?? 'Mindestalter'}<input
+          min="1"
+          max="120"
+          type="number"
+          bind:value={d.age}
+        />
+      </label>
       <label>
         Position im Katalog<input
           type="number"
@@ -92,6 +102,16 @@
           </span>{/if}
       </label>
     </div>
+    {#if settings?.fields.some((x: Fields) => !x.hidden)}
+      <h2>Zusatzfelder</h2>
+      <ExtraFields doc={d} fields={settings.fields} {lang} />
+      <small>
+        Diese Angaben bleiben in Studio. Auf der Website gelten die bisher vereinbarten Modellfelder.
+      </small>
+    {/if}
+    <a class="link" href="/sammlungen/typen" target="_blank" rel="noopener">
+      Felder für Modelle bearbeiten ↗
+    </a>
     <Attachment
       shared
       obj={d}

@@ -102,6 +102,7 @@ function sources(docs: Fields[]) {
           if (!['basis', '_alternatives', 'video'].includes(k)) scan(v);
       }
       scan(page.sections);
+      if (page.coverVideo && d.kind === 'post') visit(page.coverVideo, 'Titelvideo');
       if (page.profile === 'external' || page.profile === 'video')
         visit(
           { src: page.url ?? privateUrl(page.files.video), poster: privateUrl(page.files.poster) },

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { type Section, type Draft, type Locale, type Asset, type Fields } from './content.ts';
+  import BlogCover from './BlogCover.svelte';
   import SectionForm from './SectionForm.svelte';
   import Incoming from './Incoming.svelte';
   import { request } from './structure.ts';
@@ -9,7 +10,9 @@
   import Picture from './Picture.svelte';
   import Blocks from './Blocks.svelte';
   let {
-    draft,
+    draft = $bindable(),
+    projects,
+    activeVideos,
     share,
     remember = () => {},
     taken,
@@ -22,6 +25,8 @@
     uploading = $bindable()
   }: {
     draft: Draft;
+    projects: Fields[];
+    activeVideos: Record<string, string | null>;
     remember?: () => void;
     share: string | null;
     taken: string[];
@@ -59,10 +64,7 @@
     </details>{/if}
 {/snippet}
 {#if !s}
-  {#if draft.teaserFrom}<small>
-      Das Video am Anfang stammt aus dem Projekt „{draft.teaserFrom}“. Die Website lädt es aus der
-      Projektvorlage. Ein Austausch über die Mediathek ist hier noch nicht möglich.
-    </small>{/if}
+  <BlogCover bind:draft {projects} {activeVideos} {lang} {remember} />
   {#if identity}<button
       class="link"
       onclick={async () => (entries = (await request('?id=' + identity)).incoming)}

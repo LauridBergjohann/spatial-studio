@@ -23,6 +23,7 @@ import {
   Raycaster,
   Scene,
   Vector2,
+  Vector3,
   WebGLRenderer,
   SRGBColorSpace
 } from 'three';
@@ -87,6 +88,7 @@ export function createView(
         Math.tan((shot.fov * Math.PI) / 360) * Math.max(1, (shot.minAspect ?? 0) / camera.aspect)
       );
     camera.updateProjectionMatrix();
+    if (radius) fit();
     request();
   }
   const observer = new ResizeObserver(resize);
@@ -281,7 +283,68 @@ export function createView(
     }
     refresh();
   }
+  // Single-object inspection owns its camera. Never mutate a placement or capture
+  // a fitted view as a scene camera.
+  let radius = 0;
+  function fit() {
+    if (!radius) return;
+    const dist =
+      (radius * 1.12) / Math.sin(Math.atan(Math.tan(Math.PI / 10) * Math.min(camera.aspect, 1)));
+    camera.position.set(1, 0.65, 1.35).normalize().multiplyScalar(dist);
+    controls.target.set(0, 0, 0);
+    controls.update();
+    request();
+  }
+  async function inspect(resource: Parameters<typeof manager.acquire>[0]) {
+    if (!/^\/private\/[a-f0-9-]{36}$/.test(resource.url)) throw Error('Datei fehlt');
+    grid.visible = false;
+    radius = 0;
+    for (const [id, e] of entries) drop(id, e);
+    request();
+    const lease = manager.acquire(resource);
+    const entry: Entry = {
+      root: new Group(),
+      hash: resource.url,
+      pose: '',
+      release: () => lease.release()
+    };
+    entries.set('model', entry);
+    const instance = await lease.createInstance();
+    if (dead || entries.get('model') !== entry) {
+      instance.dispose();
+      return;
+    }
+    entry.remove = () => instance.dispose();
+    entry.root.add(instance.scene);
+    const bounds = new Box3().setFromObject(entry.root, true);
+    const size = bounds.getSize(new Vector3()).length() / 2;
+    if (!Number.isFinite(size) || size <= 0) throw Error('Modellgrenzen fehlen');
+    entry.root.position.copy(bounds.getCenter(new Vector3())).negate();
+    scene.add(entry.root);
+    radius = size;
+    controls.minDistance = radius * 0.1;
+    controls.maxDistance = radius * 40;
+    controls.enablePan = false;
+    camera.near = radius / 1000;
+    camera.far = radius * 100;
+    shot = { fov: 36 };
+    resize();
+    fit();
+    status('3D · Arbeitslicht');
+  }
   return {
+    inspect,
+    fit,
+    turn: (direction: number) => {
+      camera.position.applyAxisAngle(new Vector3(0, 1, 0), (direction * Math.PI) / 8);
+      controls.update();
+      request();
+    },
+    magnify: (factor: number) => {
+      camera.position.multiplyScalar(factor);
+      controls.update();
+      request();
+    },
     update,
     reset: () => {
       last = '';

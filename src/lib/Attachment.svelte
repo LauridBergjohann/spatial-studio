@@ -11,6 +11,7 @@
     shared = false,
     external = false,
     optional = false,
+    dimensions = true,
     remember
   }: {
     obj: Fields;
@@ -21,6 +22,7 @@
     shared?: boolean;
     external?: boolean;
     optional?: boolean;
+    dimensions?: boolean;
     remember: () => void;
   } = $props();
   let dialog: HTMLDialogElement,
@@ -42,7 +44,7 @@
   function select(a: Asset) {
     remember();
     set(privateUrl(a.id));
-    if (!shared && field === 'src' && a.width) {
+    if (dimensions && !shared && field === 'src' && a.width) {
       for (const k of ['width', 'height'] as const)
         if (both) obj[k] = a[k];
         else translated(obj, k, lang, a[k]);

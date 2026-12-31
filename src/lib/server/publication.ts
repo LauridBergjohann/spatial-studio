@@ -228,6 +228,10 @@ export async function prepare(c: Client, selection: Selection[], options: Option
   for (const s of selection) {
     const d = items.find((x) => x.id === s.id);
     requireValue(d && d.version === s.version, 'Veralteter Entwurf ' + s.id);
+    requireValue(
+      !['collection-type', 'collection-entry'].includes(d.origin),
+      'Dieser Sammlungstyp ist nur für die Redaktion bestimmt.'
+    );
     requireValue(!(d as Fields).archived_at || s.remove, 'Archivierte Seite zuerst wiederherstellen');
     if (s.remove) {
       requireValue(
@@ -284,7 +288,11 @@ export async function prepare(c: Client, selection: Selection[], options: Option
         }
       }
     }
-    visit(d.kind === 'post' ? { image: d.draft.image, sections: d.draft.sections } : d.draft);
+    visit(
+      d.kind === 'post'
+        ? { image: d.draft.image, coverVideo: d.draft.coverVideo, sections: d.draft.sections }
+        : d.draft
+    );
     for (const fileId of fileIds) {
       const a = assets.get(fileId);
       const info = access.get(fileId);

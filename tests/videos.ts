@@ -221,6 +221,53 @@ try {
     await e.poll(() => vid.evaluate((v) => (v as HTMLVideoElement).textTracks[0]?.cues?.length)).toBe(1);
     await back();
     assert.deepEqual(await get('de'), before);
+
+    // Override the inherited project media for this post only. Both languages
+    // must use the private file through the normal delivery and poster paths.
+    await page.goto('/editor/' + post.source_key + '?section=&locale=en');
+    await e(button('EN')).toHaveAttribute('aria-pressed', 'true');
+    await button('DE').click();
+    const cover = page.locator('.intro-media');
+    await cover.getByLabel('Titelmedium').selectOption('own');
+    await cover.getByLabel('Nächste Auswahl für DE und EN').check();
+    await cover.getByRole('button', { name: 'Aus Medien wählen' }).click();
+    await page.locator('[data-file="' + film.file + '"]').click();
+    await button('V1 übernehmen').click();
+    await e(cover.getByRole('link', { name: 'Dateiversion ansehen' })).toHaveAttribute('href', src);
+    await button('Speichern').click();
+    await e.poll(async () => (await read(post.source_key)).draft.coverVideo?.src).toBe(src);
+    const own = await read(post.source_key);
+    assert.equal(own.draft.teaserFrom, undefined);
+    try {
+      await publish(own);
+      for (const locale of ['de', 'en']) {
+        const article = await get(locale);
+        assert.equal(article.teaser.src, process.env.ORIGIN + '/media/' + film.file);
+        assert.equal(article.teaser.poster, article.image.src);
+        assert.equal(article.teaser.label, own.draft.title[locale]);
+        const res = await fetch(article.teaser.src, { headers: { Range: 'bytes=5-35' } });
+        assert.equal(res.status, 206);
+        assert.deepEqual(Buffer.from(await res.arrayBuffer()), Buffer.from(movie.slice(5, 36)));
+      }
+      await web.goto(site + '/de/' + post.draft.slugs.de, { waitUntil: 'domcontentloaded' });
+      const teaser = web.locator('video').first();
+      await teaser.scrollIntoViewIfNeeded();
+      const playing = await teaser.evaluate(async (node) => {
+        if (!(node instanceof HTMLVideoElement)) throw Error('Expected title video');
+        node.muted = true;
+        await node.play();
+        const result = { src: node.currentSrc, width: node.videoWidth };
+        node.pause();
+        return result;
+      });
+      assert.equal(playing.width, 160);
+      assert.ok(playing.src.endsWith(film.file));
+    } finally {
+      await back();
+    }
+    assert.deepEqual(await get('de'), before);
+    assert.deepEqual(await get('en'), en);
+    console.log('Independent blog title video, both languages, range and rollback');
   }
   console.log(
     'Four direct, embed on Enter only, provider failure, pick, versioning, WebM/MP4 playback, ranges, track, hero, blog, rollback'

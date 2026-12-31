@@ -3,6 +3,7 @@
   import { beforeNavigate } from '$app/navigation';
   import Nav from '#lib/Nav.svelte';
   import Review from '#lib/Review.svelte';
+  import ModelView from '#lib/ModelView.svelte';
   import SpaceView from '#lib/SpaceView.svelte';
   import SpaceFields from '#lib/SpaceFields.svelte';
   import SpaceTarget from '#lib/SpaceTarget.svelte';
@@ -67,6 +68,7 @@
     d = $derived(scene?.draft as Fields),
     p = $derived(d?.placements.find((x: Fields) => x.key === key) as Fields | undefined),
     object = $derived(objects.find((x) => x.id === (shared || p?.objectId))),
+    inspecting = $derived(panel === 'Objekt' && !!object),
     o = $derived(object?.draft as Fields | undefined),
     dirty = $derived(
       docs.filter((x) => x.kind !== 'resource' && base[x.id] !== JSON.stringify(x.draft))
@@ -413,8 +415,8 @@
 </header>
 <div class="commands">
   <div>
-    <strong>{scene ? title(id) : 'Räumliche Inhalte'}</strong>
-    {#if scene}<small>
+    <strong>{inspecting && object ? title(object.id) : scene ? title(id) : 'Räumliche Inhalte'}</strong>
+    {#if inspecting && object}<small>Objekt · v{object.version}</small>{:else if scene}<small>
         · v{scene.version}
         {scene.live ? ' / aktiv v' + scene.live : ' / privat'}
       </small>{/if}
@@ -464,6 +466,7 @@
         {#each ['Szenen', 'Objekte', 'Ressourcen'] as t}<button
             aria-pressed={tab === t}
             onclick={() => {
+              if (t !== 'Objekte' && panel === 'Objekt') choose(key);
               tab = t;
               filter = '';
             }}
@@ -553,7 +556,8 @@
                 onclick={() => {
                   shared = obj.id;
                   panel = 'Objekt';
-                  mode = 'Eigenschaften';
+                  live = false;
+                  mode = 'Vorschau';
                 }}
               >
                 <span>{title(obj.id)}<small>{obj.source_key}</small></span>
@@ -588,77 +592,98 @@
       {/if}
     </aside>
     <section class="center">
-      <div class="between">
-        <div class="tools">
-          {#each [['camera', 'Desktop'], ['portraitCamera', 'Hochformat'], ['compactCamera', 'Kompakt']] as v}
-            <button
-              aria-pressed={device === v[0]}
-              onclick={() => {
-                device = v[0];
-                view?.reset();
-              }}
-            >
-              {v[1]}
-            </button>{/each}
-        </div>
-        <button
-          aria-pressed={live}
-          onclick={() => {
-            live = !live;
-            returnTo = [];
-          }}
-        >
-          <Eye size={16} />{live ? 'Bearbeiten' : 'Ausprobieren'}
-        </button>
-      </div>
-      <div class="canvas">
-        <SpaceView
-          bind:this={view}
-          scene={d}
-          {docs}
-          models={data.models}
-          focus={key}
-          {lang}
-          {device}
-          {pick}
-          {live}
-        />
-      </div>
-      <div class="between">
-        <small>Arbeitslicht · Ziehen zum Drehen, Rad zum Zoomen</small>
-        <button onclick={() => view?.reset()}>Ansicht zurücksetzen</button>
-      </div>
-      {#if live}
-        <p>
-          Ein Klick zeigt die Fahrt gemeinsamer Objekte im Arbeitslicht. Fenster und Detailansichten auf
-          der aktiven Testwebsite prüfen.
-        </p>
-        <div class="tools">
-          {#if pages.find((x) => x.id === d.pageId)?.live}
-            <a
-              class="button"
-              rel="noopener"
-              target="_blank"
-              href={data.site + url({ targetId: d.pageId })}
-            >
-              Aktive Website ↗
-            </a>
-          {/if}
-          {#if returnTo.length}<button onclick={() => open(returnTo.pop()!)}>← Zurück</button>{/if}
-          {#each d.transitions.filter((x: Fields) => x.enabled) as r}
-            <button onclick={() => visit(r.target)}>{r.profile} → {title(r.target.targetId)}</button>
-          {/each}
-        </div>
-      {:else}
+      {#if inspecting && object}
         <div class="between">
           <div>
-            <strong>{p ? label(p) : title(id)}</strong><small>
-              {p ? url(currentTarget) || 'Ohne Ziel' : title(d.pageId) + ' · #' + d.section}
-            </small>
+            <small>Einzelansicht</small>
+            <h2>{title(object.id)}</h2>
           </div>
-          <button onclick={capture}><Camera size={16} />Aktuelle Ansicht übernehmen</button>
+          <button onclick={() => open(id, key)}>Zurück zur Szene</button>
+        </div>
+        {#key object.id}<ModelView source={object.id} title={title(object.id)} />{/key}
+        <div class="tools">
+          {#each affected as a}<button
+              class="link"
+              onclick={() =>
+                open(a.id, a.draft.placements.find((v: Fields) => v.objectId === object?.id).key)}
+            >
+              In „{title(a.id)}“ zeigen
+            </button>{/each}
         </div>
       {/if}
+      <div class="scene-pane" hidden={inspecting}>
+        <div class="between">
+          <div class="tools">
+            {#each [['camera', 'Desktop'], ['portraitCamera', 'Hochformat'], ['compactCamera', 'Kompakt']] as v}
+              <button
+                aria-pressed={device === v[0]}
+                onclick={() => {
+                  device = v[0];
+                  view?.reset();
+                }}
+              >
+                {v[1]}
+              </button>{/each}
+          </div>
+          <button
+            aria-pressed={live}
+            onclick={() => {
+              live = !live;
+              returnTo = [];
+            }}
+          >
+            <Eye size={16} />{live ? 'Bearbeiten' : 'Ausprobieren'}
+          </button>
+        </div>
+        <div class="canvas">
+          <SpaceView
+            bind:this={view}
+            scene={d}
+            {docs}
+            models={data.models}
+            focus={key}
+            {lang}
+            {device}
+            {pick}
+            {live}
+          />
+        </div>
+        <div class="between">
+          <small>Arbeitslicht · Ziehen zum Drehen, Rad zum Zoomen</small>
+          <button onclick={() => view?.reset()}>Ansicht zurücksetzen</button>
+        </div>
+        {#if live}
+          <p>
+            Ein Klick zeigt die Fahrt gemeinsamer Objekte im Arbeitslicht. Fenster und Detailansichten
+            auf der aktiven Testwebsite prüfen.
+          </p>
+          <div class="tools">
+            {#if pages.find((x) => x.id === d.pageId)?.live}
+              <a
+                class="button"
+                rel="noopener"
+                target="_blank"
+                href={data.site + url({ targetId: d.pageId })}
+              >
+                Aktive Website ↗
+              </a>
+            {/if}
+            {#if returnTo.length}<button onclick={() => open(returnTo.pop()!)}>← Zurück</button>{/if}
+            {#each d.transitions.filter((x: Fields) => x.enabled) as r}
+              <button onclick={() => visit(r.target)}>{r.profile} → {title(r.target.targetId)}</button>
+            {/each}
+          </div>
+        {:else}
+          <div class="between">
+            <div>
+              <strong>{p ? label(p) : title(id)}</strong><small>
+                {p ? url(currentTarget) || 'Ohne Ziel' : title(d.pageId) + ' · #' + d.section}
+              </small>
+            </div>
+            <button onclick={capture}><Camera size={16} />Aktuelle Ansicht übernehmen</button>
+          </div>
+        {/if}
+      </div>
       {#each notes as note}<p class="note">Hinweis · {note}</p>{/each}
       {#if dirty.length}<p>Ungespeichert · {dirty.map((x) => title(x.id)).join(' · ')}</p>{/if}
     </section>
@@ -1146,6 +1171,12 @@
 {:else if !busy && !warning}<p>Keine Szene vorhanden. Zuerst eine Szenenübernahme vorbereiten.</p>{/if}
 
 <style>
+  .scene-pane:not([hidden]) {
+    display: contents;
+  }
+  .scene-pane[hidden] {
+    display: none;
+  }
   main {
     height: calc(100dvh - 138px);
     display: grid;

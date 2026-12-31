@@ -4,7 +4,7 @@ import { db, transaction } from './db.ts';
 import { activate, prepare, saveBlog } from './publication.ts';
 import { identity, canonicalLinks, draftLookup } from './records.ts';
 import { blogPaths } from '../routes.ts';
-import { blank, ContentError, parseDraft, type Draft, type Asset } from '../content.ts';
+import { type Fields, blank, ContentError, parseDraft, type Draft, type Asset } from '../content.ts';
 
 type DocumentRow = {
   draft: Draft;
@@ -76,8 +76,33 @@ export async function loadDocument(id: string) {
   const identity =
     (await db.query("SELECT id FROM content_items WHERE origin='post' AND source_key=$1", [id])).rows[0]
       ?.id ?? '';
+  // Show the draft source and the actual live source separately. Publication still resolves
+  // a project through the selected release and never through these form options.
+  const projects = (
+    await db.query(
+      `SELECT d.id,d.source_key key,d.draft->'title' title,d.version, r.version live,
+       h.section->>'id' AS section, h.section#>'{video,src}' src
+     FROM content_items d
+     CROSS JOIN LATERAL (SELECT section FROM jsonb_array_elements(d.draft->'sections') section
+                         WHERE section->>'type'='hero' LIMIT 1) h
+     LEFT JOIN release_members m ON m.document_id=d.id AND m.release_id=(SELECT release_id FROM activations JOIN active_release USING(generation))
+     LEFT JOIN core_revisions r ON r.id=m.revision_id
+     WHERE d.kind='catalog' AND d.draft->>'project'='true' AND d.archived_at IS NULL
+       AND d.draft->>'template'='standard' AND h.section#>'{video,src}' IS NOT NULL ORDER BY d.source_key`
+    )
+  ).rows as Fields[];
+  const activeVideos = Object.fromEntries(
+    (
+      await db.query(
+        "SELECT locale, post#>>'{teaserVideo,src}' src FROM published_documents WHERE document_id=$1",
+        [id]
+      )
+    ).rows.map((x) => [x.locale, x.src])
+  );
   return {
     document,
+    projects,
+    activeVideos,
     assets,
     identity,
     diagnostics: identity ? await diagnostics(db, identity) : '',

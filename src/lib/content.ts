@@ -28,6 +28,16 @@ const base = z.looseObject({
   publishedAt: z.string(),
   updatedAt: z.iso.datetime({ offset: true }).optional(),
   teaserFrom: id.optional(),
+  coverVideo: z
+    .strictObject({
+      provider: z.literal('html5'),
+      src: z.union([
+        z.string().max(2048),
+        z.strictObject({ de: z.string().max(2048), en: z.string().max(2048) })
+      ]),
+      label: z.strictObject({ de: z.string().max(300), en: z.string().max(300) })
+    })
+    .optional(),
   slugs: text,
   slugMode: z.object({ de: z.enum(['auto', 'manual']), en: z.enum(['auto', 'manual']) }).optional(),
   title: text,
@@ -46,6 +56,7 @@ export type Draft = {
   publishedAt: string;
   updatedAt?: string;
   teaserFrom?: string;
+  coverVideo?: { provider: 'html5'; src: string | Text; label: Text };
   slugs: Text;
   slugMode?: Record<Locale, 'auto' | 'manual'>;
   title: Text;
@@ -61,6 +72,7 @@ export function parseDraft(input: unknown): Draft {
   if (!result.success)
     throw new ContentError('Ungültiger Entwurf · ' + result.error.issues[0].path.join('.'));
   const d = result.data;
+  if (d.teaserFrom && d.coverVideo) throw new ContentError('Nur eine Quelle für das Titelvideo wählen.');
   if (
     !d.id.startsWith('blog-') ||
     new Set([d.id, ...d.sections.map((s) => s.id)]).size !== d.sections.length + 1

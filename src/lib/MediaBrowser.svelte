@@ -114,7 +114,9 @@
   onMount(() => {
     locale = lang;
     if (pick) search.focus();
-    const id = pick ? '' : new URLSearchParams(location.search).get('id');
+    const params = new URLSearchParams(location.search);
+    if (!pick && params.get('type') === 'video') mime = 'video';
+    const id = pick ? '' : params.get('id');
     void refresh(false, id ?? '');
     return () => clearTimeout(timer);
   });
