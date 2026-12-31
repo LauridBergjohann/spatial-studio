@@ -38,7 +38,13 @@ export type Card = {
   uses: number;
   title: Text;
 };
-export type Listing = { rows: Card[]; count: number; collections: string[]; total: number };
+export type Listing = {
+  pending?: number;
+  rows: Card[];
+  count: number;
+  collections: string[];
+  total: number;
+};
 export type Use = {
   shared?: boolean;
   inherited?: string;
@@ -69,6 +75,13 @@ export type Detail = {
   version: number;
   name: string;
   archived: boolean;
+  variants: (FileVersion & {
+    role: string;
+    proof: string;
+    source: string;
+    uses: number;
+    historical: boolean;
+  })[];
   files: FileVersion[];
   uses: Use[];
   meta: Metadata;
@@ -78,7 +91,7 @@ export type Detail = {
 export const isPhoto = (mime: string) => ['image/webp', 'image/jpeg', 'image/png'].includes(mime);
 export const role = (u: Use) =>
   u.role === 'retained'
-    ? 'Manuelle Karte · aufbewahrt'
+    ? 'Aufbewahrt · nicht sichtbar'
     : u.pointer.startsWith('/resourceId/')
       ? 'Geerbt · ' + u.role
       : u.role === 'preview' && u.pointer.endsWith('/href')

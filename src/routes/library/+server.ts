@@ -1,3 +1,5 @@
+import { addVideo, films } from '#lib/server/videos.js';
+import { deletion, erase, cleanup } from '#lib/server/removal.js';
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { ZodError } from 'zod';
@@ -19,20 +21,35 @@ async function handle(work: () => Promise<unknown>) {
 }
 export const GET: RequestHandler = ({ url: { searchParams: p } }) =>
   handle(() =>
-    p.has('file')
-      ? transaction(async (c) =>
-          detail(
-            c,
-            (await c.query('SELECT media_id FROM assets WHERE id=$1', [p.get('file')])).rows[0]?.media_id
-          )
-        )
-      : p.has('id')
-        ? transaction((c) => detail(c, p.get('id')!))
-        : browse(p)
+    p.has('videos')
+      ? transaction(films)
+      : p.has('deletion')
+        ? transaction((c) => deletion(c, p.get('deletion')!))
+        : p.has('file')
+          ? transaction(async (c) =>
+              detail(
+                c,
+                (await c.query('SELECT media_id FROM assets WHERE id=$1', [p.get('file')])).rows[0]
+                  ?.media_id
+              )
+            )
+          : p.has('id')
+            ? transaction((c) => detail(c, p.get('id')!))
+            : browse(p)
   );
 export const POST: RequestHandler = ({ request }) =>
   handle(async () =>
     request.headers.get('content-type')?.startsWith('multipart/')
       ? receive(await request.formData())
-      : commandFor(await request.json())
+      : request
+          .json()
+          .then(async (input) =>
+            input?.action === 'video'
+              ? addVideo(input)
+              : input?.action === 'delete'
+                ? erase(input)
+                : input?.action === 'cleanup'
+                  ? cleanup()
+                  : commandFor(input)
+          )
   );

@@ -1,3 +1,4 @@
+import { attachImages } from './pictures.ts';
 import { selectModels } from '../model-query.ts';
 import { domainEdges, composeModels } from './domain-output.ts';
 import { checkDomain } from './domain-store.ts';
@@ -627,5 +628,6 @@ export function project(
       assets,
       lang
     );
+  attachImages(outputs, items, assets);
   return { inspected, claims, paths: refs.paths, outputs };
 }

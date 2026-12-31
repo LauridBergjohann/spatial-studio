@@ -59,10 +59,12 @@ export async function registerFiles(c: Client, seeds?: Record<string, { id: stri
     await c.query('UPDATE assets SET media_id=$1 WHERE id=$2', [medium.id, a.id]);
   }
 }
+import { registerVideos } from './videos.ts';
 export async function reindex(c: Client, only?: Item) {
   const items = await all(c),
     assets = await files(c),
     claims = await prior(c);
+  await registerVideos(c, only ? [only] : items);
   const drafts = referenceIndex(items, claims);
   for (const { item, read } of collect(items, drafts, assets, only ? [only] : items, true))
     await indexRefs(
@@ -164,14 +166,17 @@ async function integrity(c: Client, id: string) {
       )
     ).rows)
       verifyResource(m.snapshot, rows);
-  for (const a of rows) {
-    requireValue(!a.blocked_at && a.allowed !== false, 'Datei gesperrt: ' + a.id);
-    try {
-      await verifyBytes(a);
-    } catch {
-      throw new ContentError('Datei fehlt oder ist beschädigt: ' + a.id);
-    }
-  }
+  for (let offset = 0; offset < rows.length; offset += 6)
+    await Promise.all(
+      rows.slice(offset, offset + 6).map(async (a) => {
+        requireValue(!a.blocked_at && a.allowed !== false, 'Datei gesperrt: ' + a.id);
+        try {
+          await verifyBytes(a);
+        } catch {
+          throw new ContentError('Datei fehlt oder ist beschädigt: ' + a.id);
+        }
+      })
+    );
 }
 export async function prepare(c: Client, selection: Selection[], options: Options = {}) {
   const active = await state(c);
@@ -258,7 +263,16 @@ export async function prepare(c: Client, selection: Selection[], options: Option
       }
       // Domain references name exact file revisions. Reusing an active medium
       // does not implicitly include unrelated library metadata edits.
-      if (a && (!chosen.has(a.media_id) || (explicit.has(d.id) && !d.draft.domain))) {
+      if (
+        a &&
+        (!chosen.has(a.media_id) ||
+          (explicit.has(d.id) &&
+            (!d.draft.domain ||
+              (items
+                .find((x) => x.id === a.media_id)
+                ?.draft.variants?.some((v: Fields) => v.source === fileId) &&
+                !chosen.get(a.media_id)?.draft.variants?.some((v: Fields) => v.source === fileId)))))
+      ) {
         const m = items.find((x) => x.id === a.media_id);
         requireValue(
           m && !selection.some((s) => s.id === m.id && s.remove),
@@ -269,6 +283,21 @@ export async function prepare(c: Client, selection: Selection[], options: Option
       }
     }
   }
+  // Widths belong to the selected source revision, never to the newest library entry.
+  for (const d of [...chosen.values()])
+    if (d.kind === 'media')
+      for (const v of d.draft.variants ?? []) {
+        if (v.role !== 'width') continue;
+        const a = assets.get(v.file);
+        if (!a || chosen.has(a.media_id)) continue;
+        const m = items.find((x) => x.id === a.media_id);
+        requireValue(
+          m && access.get(v.file)?.allowed && !selection.some((s) => s.id === m.id && s.remove),
+          'Bildvariante prüfen'
+        );
+        chosen.set(m.id, await freeze(c, m));
+        selection.push({ id: m.id, version: m.version });
+      }
   const list = [...chosen.values()];
   const pages = list.some((x) => x.draft.pageSpec);
   if (pages || list.some((x) => x.kind === 'menu' && x.draft.area))

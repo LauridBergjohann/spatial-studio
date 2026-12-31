@@ -1,3 +1,4 @@
+import { derive, group } from './pictures.ts';
 import { prepareFile } from './formats.ts';
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
@@ -66,11 +67,17 @@ export async function ingest(
   image: Prepared,
   retry: string = randomUUID(),
   target?: { id: string; version: number },
-  facts?: { spec?: Fields; source?: string; recipe?: Fields }
+  facts?: { spec?: Fields; source?: string; recipe?: Fields },
+  children: Prepared[] = []
 ) {
   const { asset, digest } = image;
   z.uuidv4().parse(retry);
   await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 50))', [retry]);
+  if ((await c.query("SELECT to_regclass('retired_files') t")).rows[0].t)
+    requireValue(
+      !(await c.query('SELECT FROM retired_files WHERE storage_key=$1', [retry])).rowCount,
+      'Upload bereits gelöscht'
+    );
   const old = (await c.query('SELECT * FROM assets WHERE storage_key=$1', [retry])).rows[0];
   if (old) {
     requireValue(
@@ -92,6 +99,13 @@ export async function ingest(
     );
   await persistImage(image, c, false, retry);
   const doc = { ...m?.draft, fileId: asset.id, hash: digest, name: asset.name };
+  if (children.length)
+    Object.assign(doc, {
+      variants: [
+        ...(m?.draft.variants ?? []),
+        ...children.map((x) => ({ source: asset.id, file: x.asset.id, role: 'width', proof: 'scaled' }))
+      ]
+    });
   const medium = m ? await change(c, m, doc) : await identity(c, 'media', asset.id, doc);
   await c.query('UPDATE assets SET media_id=$1 WHERE id=$2', [medium.id, asset.id]);
   if (facts) {
@@ -112,6 +126,12 @@ export async function ingest(
       facts.recipe
     ]);
   }
+  for (const child of children)
+    await ingest(c, child, randomUUID(), undefined, {
+      spec: { size: child.data.length },
+      source: asset.id,
+      recipe: { kind: 'width', width: child.asset.width }
+    });
   await freeze(c, medium);
   return { id: medium.id, file: asset.id };
 }
@@ -122,7 +142,8 @@ export async function receive(data: FormData) {
     ? z.object(base).parse({ id: data.get('id'), version: Number(data.get('version')) })
     : undefined;
   const { image, spec } = await prepareFile(f);
-  return transaction((c) => ingest(c, image, String(data.get('retry')), target, { spec }));
+  const sizes = await derive(image);
+  return transaction((c) => ingest(c, image, String(data.get('retry')), target, { spec }, sizes));
 }
 const active = `SELECT DISTINCT file_id FROM release_files JOIN activations USING(release_id) JOIN active_release USING(generation)`;
 const versions = `SELECT f.*,row_number() OVER(PARTITION BY media_id ORDER BY created_at,id)::int AS n FROM file_access f`;
@@ -145,7 +166,7 @@ export async function browse(p: URLSearchParams): Promise<Listing> {
       `), active AS (` +
       active +
       `),
- related AS (SELECT id file_id,id FROM files UNION ALL SELECT id,source_file FROM files WHERE source_file IS NOT NULL),
+ related AS (SELECT id file_id,id FROM files UNION SELECT id,source_file FROM files WHERE source_file IS NOT NULL UNION SELECT file_id,source_id FROM image_links),
  live AS (SELECT media_id,array_agg(DISTINCT n ORDER BY n) nums, bool_or(f.id<>r.file_id) indirect
  FROM related r JOIN active USING(file_id) JOIN files f ON f.id=r.id GROUP BY media_id),
  occurrences AS (SELECT source_id,locale,pointer,file_id FROM content_refs WHERE revision_id IS NULL AND file_id IS NOT NULL
@@ -159,6 +180,7 @@ export async function browse(p: URLSearchParams): Promise<Listing> {
  FROM content_items m JOIN files a ON a.id::text=m.draft->>'fileId' AND m.id=a.media_id
  LEFT JOIN history h ON h.media_id=m.id LEFT JOIN live l ON l.media_id=m.id LEFT JOIN drafts d ON d.media_id=m.id
  WHERE m.kind='media'
+ AND ($5='all' OR NOT EXISTS(SELECT FROM image_links WHERE file_id=a.id AND ($5<>'pick' OR role IN ('width','thumbnail'))))
  AND ($1='' OR strpos(lower((m.draft-'hash')::text),lower($1))>0 OR EXISTS(SELECT FROM files b WHERE b.media_id=m.id AND strpos(lower(b.name),lower($1))>0))
  AND ($2='' OR (m.draft#>'{meta,collections}') ? $2)
  AND ($3='' OR a.mime=$3 OR ($3='video' AND a.mime IN ('video/mp4','video/webm')) OR ($3='image' AND a.mime IN ('image/webp','image/png','image/jpeg')))
@@ -166,7 +188,7 @@ export async function browse(p: URLSearchParams): Promise<Listing> {
  AND CASE $5 WHEN 'archive' THEN a.archived WHEN 'blocked' THEN EXISTS(SELECT FROM files x WHERE x.media_id=m.id AND NOT allowed)
  WHEN 'missing' THEN coalesce(m.draft#>>'{meta,alt,de}','')='' OR coalesce(m.draft#>>'{meta,alt,en}','')='' OR coalesce(m.draft#>>'{meta,rights}','')=''
  WHEN 'all' THEN true WHEN 'pick' THEN a.allowed AND NOT a.archived ELSE NOT a.archived END)
- SELECT (SELECT count(*)::int FROM content_items WHERE kind='media') total,(SELECT count(*)::int FROM matched) count,
+ SELECT (SELECT count(*)::int FROM retired_files WHERE cleaned_at IS NULL) pending,(SELECT count(*)::int FROM content_items WHERE kind='media') total,(SELECT count(*)::int FROM matched) count,
  ARRAY(SELECT DISTINCT jsonb_array_elements_text(draft#>'{meta,collections}') c FROM content_items WHERE kind='media' ORDER BY c LIMIT 200) collections,
  ARRAY(SELECT to_jsonb(x) FROM (SELECT * FROM matched ORDER BY ` +
       order +
@@ -200,7 +222,7 @@ export async function detail(c: Client, id: string): Promise<Detail> {
     await c.query(
       `WITH versions AS (` +
         versions +
-        `), related AS (SELECT * FROM versions WHERE media_id=$1 OR source_file IN(SELECT id FROM versions WHERE media_id=$1)),
+        `), related AS (SELECT * FROM versions WHERE media_id=$1 OR id IN(SELECT file_id FROM image_links WHERE owner=$1) OR source_file IN(SELECT id FROM versions WHERE media_id=$1)),
  outputs AS (SELECT release_id,max(generation) generation FROM activations GROUP BY release_id),
  links AS (
  SELECT d.id,d.source_key key,d.kind,r.locale,r.pointer,r.role,d.version,d.draft,r.file_id file,
@@ -253,6 +275,15 @@ export async function detail(c: Client, id: string): Promise<Detail> {
     version: m.version,
     name: m.draft.name ?? m.source_key,
     archived: !!m.archived_at,
+    variants: (
+      await c.query(
+        `SELECT f.id,f.name,f.media_id medium,f.mime,f.width,f.height,f.allowed,f.spec,f.recipe,f.source_file,l.role,l.proof,l.source_id source,
+ (SELECT count(*)::int FROM content_refs WHERE file_id=f.id AND revision_id IS NULL) uses,
+ EXISTS(SELECT FROM release_files WHERE file_id=f.id) historical
+ FROM image_links l JOIN file_access f ON f.id=l.file_id WHERE l.owner=$1 ORDER BY l.role,f.width`,
+        [id]
+      )
+    ).rows,
     files,
     uses,
     meta: m.draft.meta ?? metadata()
@@ -327,6 +358,8 @@ function replaceAt(
     };
 }
 export async function commandFor(input: unknown) {
+  if ((input as Fields)?.action === 'group')
+    return transaction((c) => group(c, input)) as Promise<{ id: string; candidate?: string }>;
   const op = command.parse(input);
   return transaction(async (c) => {
     await c.query('SELECT pg_advisory_xact_lock(40404)');

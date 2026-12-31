@@ -1,4 +1,7 @@
 <script lang="ts">
+  import FilmShelf from './FilmShelf.svelte';
+  import Removal from './Removal.svelte';
+  import Variants from './Variants.svelte';
   import { onMount, tick } from 'svelte';
   import { beforeNavigate } from '$app/navigation';
   import Upload from '@lucide/svelte/icons/upload';
@@ -30,12 +33,16 @@
   import './library.css';
   let {
     pick,
+    film,
+    provider,
     close,
     lang = 'de',
     field = '',
     profile = 'image',
     current = ''
   }: {
+    film?: (src: string) => void;
+    provider?: string;
     pick?: (a: Asset) => void;
     close?: () => void;
     lang?: Locale;
@@ -220,7 +227,7 @@
     return profile === 'image'
       ? isPhoto(mime)
       : profile === 'video'
-        ? ['video/mp4', 'video/webm'].includes(mime)
+        ? provider !== 'youtube' && ['video/mp4', 'video/webm'].includes(mime)
         : mime === profile;
   }
   function choose(v: FileVersion) {
@@ -393,6 +400,22 @@
     </div>
   </div>
   {#if !mode}{@render warnings()}{/if}
+  {#if result?.pending && !pick}<div class="feedback between" role="alert">
+      {result.pending} Dateien warten auf Bereinigung.
+      <button
+        disabled={busy}
+        onclick={async () => {
+          try {
+            await api('', { action: 'cleanup' });
+            await refresh(true);
+          } catch (e) {
+            fail(e);
+          }
+        }}
+      >
+        Bereinigung fortsetzen
+      </button>
+    </div>{/if}
   {#if notice}<div class="feedback between" role="status">
       {notice}<button class="icon" aria-label="Hinweis schließen" onclick={() => (notice = '')}>
         <X size={15} />
@@ -504,7 +527,11 @@
         </div>
       </div>
       <div class="pages between">
-        <span>{collection || 'Alle Medien'} · {loading ? 'Lädt …' : result.count + ' Treffer'}</span>
+        <span>
+          {collection || ((pick ? profile : mime) === 'video' ? 'Lokale Videodateien' : 'Alle Medien')} · {loading
+            ? 'Lädt …'
+            : result.count + ' Treffer'}
+        </span>
         <div class="inline">
           <small>{result.count ? offset + 1 : 0}–{Math.min(result.count, offset + 24)}</small>
           <button
@@ -532,6 +559,14 @@
         </div>
       </div>
       <div class="scroll" bind:this={scroller}>
+        {#if pick ? profile === 'video' && film : mime === 'video'}
+          <FilmShelf
+            {q}
+            {provider}
+            pick={film}
+            filters={[collection, usage, status, q].filter(Boolean).join(' · ')}
+          />
+        {/if}
         <div class={['cards', { list }]} aria-busy={loading}>
           {#each result.rows as a (a.id)}
             <button
@@ -570,7 +605,13 @@
           {:else}
             <div class="empty">
               <Library size={36} />
-              <h2>{loading ? 'Medien werden geladen …' : 'Keine Medien gefunden'}</h2>
+              <h2>
+                {loading
+                  ? 'Medien werden geladen …'
+                  : (pick ? profile : mime) === 'video'
+                    ? 'Keine lokalen Videos gefunden'
+                    : 'Keine Medien gefunden'}
+              </h2>
               <button onclick={reset}>Filter zurücksetzen</button>
             </div>
           {/each}
@@ -680,8 +721,31 @@
             {detail.archived ? 'Aus Archiv holen' : 'Archivieren'}
           </button>
           <small>Im Archiv bleibt die bisherige Auslieferung erhalten.</small>
+          {#if isPhoto(version.mime)}{#key detail.id}<Removal
+                {detail}
+                disabled={dirty || busy}
+                done={async (pending) => {
+                  detail = undefined;
+                  show = false;
+                  notice = pending ? 'Bereinigung ausstehend' : 'Motiv und Dateien gelöscht';
+                  await refresh();
+                }}
+              />{/key}{/if}
         {:else if tab === 'Versionen'}
           <b>{detail.files.length} {detail.files.length === 1 ? 'Dateiversion' : 'Dateiversionen'}</b>
+          {#if isPhoto(version.mime)}<Variants
+              {detail}
+              {version}
+              pick={!!pick}
+              {choose}
+              disabled={busy || dirty}
+              reload={async () => {
+                if (detail) {
+                  await inspect(detail.id, show, true);
+                  await refresh(true);
+                }
+              }}
+            />{/if}
           {#each detail.files as v}
             <button class="version" aria-pressed={v.id === file} onclick={() => switchFile(v)}>
               <span class="mini photo">{@render thumb(v.id, v.mime, v.allowed)}</span>

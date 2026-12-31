@@ -39,6 +39,17 @@ try {
       if ((await client.query('SELECT 1 FROM migrations WHERE name=$1', [file])).rowCount) continue;
       await client.query(await readFile('migrations/' + file, 'utf8'));
       await client.query('INSERT INTO migrations VALUES ($1)', [file]);
+      if (file === '015_movies.sql') {
+        const { registerVideos } = await import('../src/lib/server/videos.ts');
+        await registerVideos(
+          client,
+          (
+            await client.query(
+              "SELECT draft,id,kind,source_key,version FROM content_items WHERE kind IN ('catalog','page','post','resource')"
+            )
+          ).rows
+        );
+      }
       console.log(file);
     }
     if (

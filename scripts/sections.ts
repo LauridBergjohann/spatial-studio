@@ -19,6 +19,7 @@ import {
 } from '../src/lib/server/records.ts';
 import { prepare, activate, reindex, state } from '../src/lib/server/publication.ts';
 import { ingest } from '../src/lib/server/library.ts';
+import { prepareFile } from '../src/lib/server/formats.ts';
 import { prepareImage, bytes } from '../src/lib/server/media.ts';
 import { locales, localize, privateUrl, type Fields } from '../src/lib/content.ts';
 import { sectionKeys } from '../src/lib/section-keys.ts';
@@ -114,7 +115,10 @@ async function media(c: Client, path: string, links: Map<string, string>) {
         .png()
         .toBuffer()
     : raw;
-  const photo = await prepareImage(data, basename(path) + (svg ? '.png' : ''));
+  const film = /\.(?:mp4|webm|vtt)$/i.test(path)
+    ? await prepareFile(new File([new Uint8Array(data)], basename(path)))
+    : undefined;
+  const photo = film?.image ?? (await prepareImage(data, basename(path) + (svg ? '.png' : '')));
   const inherited = links.get(path);
   const prior =
     inherited &&
@@ -139,14 +143,15 @@ async function media(c: Client, path: string, links: Map<string, string>) {
       h.slice(20, 32)
     ].join('-');
     // Retain original public raster bytes unless normalization of orientation is required.
-    {
+    if (!film) {
       const info = await sharp(data).metadata();
       if (!info.orientation || info.orientation === 1) {
         photo.data = Buffer.from(data);
         photo.digest = sha(data);
       }
     }
-    id = (await ingest(c, photo, retry, undefined, { spec: { size: photo.data.length } })).file;
+    id = (await ingest(c, photo, retry, undefined, { spec: film?.spec ?? { size: photo.data.length } }))
+      .file;
   }
   await c.query('INSERT INTO source_assets(path,digest,file_id) VALUES ($1,$2,$3)', [path, hash, id]);
   return id;

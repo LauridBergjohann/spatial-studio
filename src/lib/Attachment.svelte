@@ -112,6 +112,15 @@
       field={label}
       current={url.split('/').at(-1)}
       pick={select}
+      provider={obj.provider ?? 'html5'}
+      film={external
+        ? (src) => {
+            remember();
+            set(src);
+            both = false;
+            dialog.close();
+          }
+        : undefined}
       close={() => dialog.close()}
     />{/if}
 </dialog>
