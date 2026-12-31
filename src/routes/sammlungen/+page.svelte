@@ -285,6 +285,14 @@
           <small>
             Texte · {lang.toUpperCase()} &nbsp; / &nbsp; Zuordnung, Dateien und Reihenfolge · DE + EN
           </small>
+          {#if d.domain === 'model'}<a
+              class="link"
+              href={'/raeumlich?model=' + id}
+              target="_blank"
+              rel="noopener"
+            >
+              Modell in Szene öffnen ↗
+            </a>{/if}
           {#key id}<DomainForm {d} {rows} {current} {lang} {tab} {remember} {refresh} {reload} />{/key}
         </article>
         <section>

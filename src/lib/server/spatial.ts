@@ -246,6 +246,14 @@ export function composeSpatial(
           );
       }
     }
+    requireValue(
+      !d.placements.some((p: Fields) => p.detail && p.hidden),
+      'Gebundene Detailansicht benötigt eine sichtbare Platzierung'
+    );
+    requireValue(
+      new Set(visible.map((p) => p.key)).size === visible.length,
+      'Doppelte Platzierung im Ergebnis'
+    );
     scene.placements = visible.map(
       (p) =>
         p.render ?? {
@@ -285,12 +293,21 @@ export function composeSpatial(
         } else if (['photo', 'detail'].includes(r.profile)) {
           const p = visible.find((p) => p.key === r.trigger);
           requireValue(
-            p && (p.render?.href ?? p.href) === url(r.target),
+            p &&
+              (p.render?.href ?? p.href) === url(r.target) &&
+              (r.profile === 'detail'
+                ? r.shared.includes(p.model ?? p.render?.object?.id)
+                : p.render?.transition?.mediaId === r.shared[0]),
             'Platziertes Ziel fehlt · ' + r.key
           );
         } else
           requireValue(
-            surfaces.some((x: Fields) => x.id === r.trigger && x.href === url(r.target)),
+            surfaces.some(
+              (x: Fields) =>
+                x.id === r.trigger &&
+                x.href === url(r.target) &&
+                x.profile === (r.profile === 'article' ? 'blog' : r.profile)
+            ),
             'Portalziel fehlt · ' + r.key
           );
         const { target: _, ...rest } = r;

@@ -211,7 +211,7 @@ export async function edit(c: Client, q: Fields) {
     requireValue(
       (
         await c.query(
-          "SELECT id FROM content_items WHERE id=ANY($1) AND (kind IN ('catalog','page','post','menu') OR (kind='object' AND draft ? 'domain'))",
+          "SELECT id FROM content_items WHERE id=ANY($1) AND (kind IN ('catalog','page','post','menu') OR (kind='object' AND draft ? 'domain') OR (kind IN ('scene','object') AND draft ? 'spatial'))",
           [selection.map((x) => x.id)]
         )
       ).rowCount === selection.length,

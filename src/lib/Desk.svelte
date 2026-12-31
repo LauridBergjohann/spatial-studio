@@ -497,6 +497,14 @@
                     Entfernen
                   </button>
                 </div>
+                {#if i === 0}<a
+                    class="link"
+                    href={'/raeumlich?page=' + id}
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    Räumliche Inhalte · Szene öffnen ↗
+                  </a>{/if}
                 <SectionForm
                   section={s}
                   own={id}

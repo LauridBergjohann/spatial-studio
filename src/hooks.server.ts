@@ -30,6 +30,8 @@ export const handle: Handle = async ({ event, resolve }) => {
         route.startsWith('/proof/') ||
         route === '/structure' ||
         route === '/collections' ||
+        route === '/spatial' ||
+        route.startsWith('/private-decoder/') ||
         route === '/resources' ||
         route === '/library' ||
         route.startsWith('/thumb/') ||

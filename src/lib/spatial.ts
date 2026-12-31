@@ -182,6 +182,24 @@ export function spatialIssue(d: Fields) {
   )
     return 'Doppelte Kennung';
   const rules = d.transitions.filter((x: Fields) => x.enabled);
+  if (
+    d.transitions.some(
+      (r: Rule) =>
+        r.profile === 'scene' &&
+        (r.trigger !== 'navigation' ||
+          r.target.anchor ||
+          r.target.query?.length ||
+          r.target.targetId === d.pageId ||
+          duplicates(r.shared))
+    )
+  )
+    return 'Szenenfahrt und Ziel prüfen';
+  if (
+    d.surfaces.some(
+      (w: Fields) => !d.placements.some((p: Fields) => !p.hidden && p.key === w.placementId)
+    )
+  )
+    return 'Sichtbare Platzierung für Materialfläche fehlt';
   if (duplicates(rules.map((x: Rule) => x.trigger + '|' + x.target.targetId + '|' + x.profile)))
     return 'Widersprüchliche Übergänge';
   if (!d.placements.some((p: Fields) => !p.hidden))
