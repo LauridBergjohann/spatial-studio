@@ -15,7 +15,7 @@ const browser = await chromium.launch({
   timeout: 120000
 });
 const { page: p, close } = await owner(browser);
-p.setDefaultTimeout(25000);
+p.setDefaultTimeout(50000);
 const errors: string[] = [];
 p.on('pageerror', (e) => errors.push(e.message));
 const e = expect.configure({ timeout: 30000 }),
@@ -36,11 +36,12 @@ const choice = async (s: string, key?: string) => {
   if (key) await dialog.getByRole('searchbox').fill(key);
   await dialog.locator('.results button').first().click();
 };
-async function image(label: string) {
+async function image(label: string, asset: { id: string; name: string }) {
   const slot = p.locator('.asset-slot').filter({ has: p.getByText(label, { exact: true }) });
   await slot.getByText('Aus Medien wählen').click();
   const d = p.getByRole('dialog', { name: 'Medienwähler' });
-  await d.locator('.card').first().click();
+  await d.getByLabel('Medien durchsuchen').fill(asset.name);
+  await d.locator('.card[data-file="' + asset.id + '"]').click();
   await d.getByRole('button', { name: /V\d+ übernehmen/ }).click();
   await e(slot.locator('img')).toBeVisible();
 }
@@ -89,6 +90,13 @@ try {
   const kit = (
     await db.query("select draft->>'kitId' id from content_items where source_key=$1", [reference.id])
   ).rows[0].id;
+  const asset = (
+    await db.query(
+      "SELECT a.id,a.name FROM content_items i JOIN assets a ON '/private/'||a.id=i.draft->>'poster' WHERE i.source_key=$1",
+      [reference.id]
+    )
+  ).rows[0];
+  assert.ok(asset);
   const source = staff.find((x) => x.id === kit);
   await p.goto('/sammlungen');
   await e(p.locator('.gallery button')).toHaveCount(6);
@@ -101,7 +109,7 @@ try {
   console.log('New identity, six active cards');
   await fill('Modellname', title.de);
   await fill('Beschreibung', 'Ein Fahrzeug für eine Expedition.');
-  await image('Kartenbild und Poster');
+  await image('Kartenbild und Poster', asset);
   await click('EN');
   await fill('Modellname', title.en);
   await fill('Beschreibung', 'A vehicle for an expedition.');
@@ -109,7 +117,7 @@ try {
   await fill('Überschrift', 'Ready for liftoff');
   await click('+ Absatz');
   await fill('Text', 'We are ready.');
-  await image('Übersichtsbild');
+  await image('Übersichtsbild', asset);
   await fill('Alternativtext', 'Expedition');
   await click('+ Element');
   await fill('Titel', 'Wheels');

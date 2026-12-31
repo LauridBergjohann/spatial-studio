@@ -80,6 +80,12 @@ export async function replaceKit(q: Fields) {
       xml = await take('parts.xml', 'xml'),
       inspection = await take('inspection.json', 'inspection'),
       targets = await take('targets.bin', 'targets');
+    const foreign = await c.query(
+      `SELECT FROM approved_kits k JOIN assets a ON a.id=(k.witness#>>'{files,pdf,fileId}')::uuid
+       WHERE k.document_id<>$1 AND a.digest=$2 AND k.witness->>'source'<>$3 LIMIT 1`,
+      [item.id, pdf.digest, d.source]
+    );
+    requireValue(!foreign.rowCount, d.source + ' · PDF-Version gehört zu einem anderen Bausatz');
     const i = JSON.parse(await readText(inspection.path)),
       g = d.base.geometry;
     const counts = inventory(i, await readText(csv.path), await readText(xml.path), {

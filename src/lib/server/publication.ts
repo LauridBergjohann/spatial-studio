@@ -1,3 +1,4 @@
+import { localFiles } from './file-origin.ts';
 import { previewOwner, bindProof } from './proof.ts';
 import { verifyResource } from './profiles.ts';
 import { isDeepStrictEqual } from 'node:util';
@@ -250,7 +251,9 @@ export async function prepare(c: Client, selection: Selection[], options: Option
         );
         requireValue(used.rowCount, 'Archiviertes Medium zuerst wiederherstellen');
       }
-      if (a && (!chosen.has(a.media_id) || explicit.has(d.id))) {
+      // Domain references name exact file revisions. Reusing an active medium
+      // does not implicitly include unrelated library metadata edits.
+      if (a && (!chosen.has(a.media_id) || (explicit.has(d.id) && !d.draft.domain))) {
         const m = items.find((x) => x.id === a.media_id);
         requireValue(
           m && !selection.some((s) => s.id === m.id && s.remove),
@@ -275,6 +278,7 @@ export async function prepare(c: Client, selection: Selection[], options: Option
     JOIN release_members m USING(release_id) JOIN release_outputs USING(release_id,document_id) JOIN core_revisions cr ON cr.id=m.revision_id
     WHERE m.kind IN ('post','catalog','page') ORDER BY m.revision_id,locale,generation DESC`)
   ).rows) {
+    localFiles(row.payload);
     pinned.set(row.revision_id + ':' + row.locale, row.payload);
     const key = 'last:' + row.document_id + ':' + row.locale;
     if (!pinned.has(key) || BigInt(pinned.get(key)!.generation) < BigInt(row.generation))
@@ -290,9 +294,10 @@ export async function prepare(c: Client, selection: Selection[], options: Option
     pinned
   );
   for (const out of outputs)
-    if (out.item.draft.template === 'standard') {
+    if (out.item.draft.template === 'standard' || out.item.draft.domain === 'model') {
       const old = pinned.get('last:' + out.item.id + ':' + out.locale)?.payload;
       const { updatedAt, ...previous } = old ?? {};
+      if (out.item.kind === 'catalog' && out.item.draft.domain === 'model' && !old?.model) continue;
       if (!old?.template && out.item.kind === 'catalog') continue;
       out.payload.updatedAt = isDeepStrictEqual(previous, JSON.parse(JSON.stringify(out.payload)))
         ? updatedAt

@@ -1,3 +1,4 @@
+import { localFiles } from './file-origin.ts';
 import type { Client } from './records.ts';
 import type { Fields } from '../content.ts';
 import { decorated } from './website.ts';
@@ -17,6 +18,8 @@ export async function comparison(c: Client, active: string, release: string) {
   const old = (
     await c.query('SELECT document_id,locale,payload FROM release_outputs WHERE release_id=$1', [active])
   ).rows;
+  localFiles(old);
+  localFiles(outputs);
   const index = new Map(
     decorated(old.filter((x) => x.locale === 'de'))
       .concat(decorated(old.filter((x) => x.locale === 'en')))

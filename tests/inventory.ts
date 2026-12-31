@@ -48,6 +48,12 @@ test('reject mixed geometry, duplicate, orphan, invalid counts, XML entities and
   assert.throws(() => inventory(d, csv, '<!DOCTYPE ITEM>' + xml, bind), /XML/);
   assert.throws(() => inventory(d, csv, xml.replace('01b', '&part;'), bind), /XML/);
   assert.throws(() => inventory(d, csv.replace('2,8', '3,8'), xml, bind), /Summen/);
+  d.definition.targets[1].id = 'a';
+  assert.throws(() => inventory(d, csv, xml, bind), /Geometrie.*doppelt/);
+  d.definition.targets[1].id = 'b';
+  d.rows[0].targetIds[1] = 'a';
+  assert.throws(() => inventory(d, csv, xml, bind), /Ziel doppelt/);
+  d.rows[0].targetIds[1] = 'b';
   d.definition.assemblySteps[1][0] = 'a';
   assert.throws(() => inventory(d, csv, xml, bind), /Schritt/);
   d.definition.assemblySteps[1][0] = 'b';
