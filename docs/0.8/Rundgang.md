@@ -1,0 +1,22 @@
+# Sammlungen bearbeiten
+
+## Vom neuen Modell zur Website
+
+1. [Sammlungen](http://127.0.0.1:5181/sammlungen) öffnen. **Modelle** zeigt zuerst den Katalog. Nach Titel oder Kennung suchen, offene Einträge und Archiv getrennt filtern. Für einen Versuch eine entbehrliche Kopie der Installation verwenden.
+2. **Neu** legt eine neue Identität an. Alternativ ein Modell öffnen und **Duplizieren** wählen. Das Original behält die bisherige Adresse. Unter **Grunddaten & Adresse** Titel und Beschreibung in DE und EN, Elternseite, Poster, Alter und Katalogposition prüfen. Die vorgeschlagenen Slugs können sprachweise geändert werden. Nach der ersten Festlegung bleibt die Adresse bei einer Titelkorrektur erhalten. Bei bewusstem Wechsel führt die frühere externe Adresse zum neuen Ziel.
+3. Unter **Geschichte & Galerie** Überschrift, Absatz, Übersichtsbild mit Alternativtext und mindestens ein enthaltenes Element in beiden Sprachen pflegen. Mengen nur angeben, wenn sie bekannt sind. Bei der Galerie ist die Reihenfolge gemeinsam. Zum Verschieben mit Tab die Pfeilschaltfläche auswählen und mit der Eingabetaste betätigen.
+4. Unter **Beteiligte & Serie** einen Designer und bei Bedarf eine Serie auswählen. Der Auswahldialog sucht nach Bezeichnung oder Schlüssel. Über **Neu anlegen** einen zweiten Tab öffnen. Dort den Eintrag erstellen, speichern und im ersten Tab **Liste aktualisieren** wählen. Im ersten Tab bleibt der Entwurf bestehen.
+5. Unter **Anleitung & Teile** einen geprüften, zur Wiederverwendung zulässigen Bausatz wählen. Seine Seiten, Baufolge und Mengen gehören zusammen. Die Tabelle nach Kennung, Farbe und Schritt filtern. Eigene Beschriftungen gelten nur am aktuellen Modell. Für einen neuen Dateistand im Bausatz **Vollständige Fassung austauschen** öffnen, Eingangsordner und Seiten wählen, vergleichen und **Als Entwurf übernehmen**. [Voraussetzungen und Dateinamen](Import.md). PDF, CSV und XML am Modell einzeln freigeben. Eine Vorschau ist auch ohne PDF-Download möglich.
+6. Unter **Empfehlungen & Sammlungen** andere Modelle und eine gemeinsame Sammlung wählen. Manuelle Empfehlungen behalten ihre Reihenfolge. Eine gegenseitige Empfehlung besteht aus zwei unabhängigen Entscheidungen.
+7. **Speichern** hält den Eintrag privat. Unter **Vorschau** das Modell in beiden Sprachen prüfen. Bei neuen gemeinsamen Einträgen die benötigten Fassungen in die Auswahl aufnehmen. Im Vergleich auf hinzugefügte, entfallene und verschobene Karten achten. **Jetzt aktivieren** schaltet die gewählte Gruppe gemeinsam um. Die Website neu laden. Die Modellseite, die Übersicht, die Suche und die Sitemap verwenden den aktiven Stand.
+8. Für den Rücksprung **Freigabe prüfen → Früheren Stand wiederherstellen** öffnen. Den vorherigen Gesamtstand wählen und bestätigen. Dieselbe Auswahl bringt die spätere Freigabe zurück. Neuere Entwürfe bleiben bestehen. Bei Versionskonflikt zuerst den eigenen Entwurf sichern, neu laden und die gewünschte Änderung auf die neue Fassung übertragen.
+
+## Gemeinsam oder nur an einer Stelle
+
+Eine Sammlung öffnen. Unter **Verwendungen** sind aktive und entworfene Bezüge getrennt zu sehen. Bei einer geänderten Einleitung zeigt die Freigabe die betroffenen Ausgaben. Jede konkrete Verwendung kann eine andere Auswahl und Reihenfolge führen. Für eine einzelne Abweichung am Modell **Hier abweichend** wählen und den Wert ändern. **Gemeinsamen Wert übernehmen** entfernt die Abweichung. Vor dem Archivieren zuerst blockierende Bezüge lösen und die Veröffentlichung zurückziehen.
+
+## Listen
+
+Unter **Listenquelle** kann ein Kartenraster bei der manuellen Auswahl bleiben oder Modelle automatisch beziehen. Ein Beispiel für eine weitere Seite ist die Auswahl einer Serie mit zwei Plätzen, sortiert nach Katalogposition. Die Übersicht und die Serienauswahl lassen sich unabhängig vom Ort des Rasters nutzen. **Passende Empfehlungen** benötigen ein Bezugsmodell. Treffende Serie zählt doppelt, derselbe Designer einfach. Feste Empfehlungen stehen vor den automatischen Treffern. Eigener Eintrag, Ausschlüsse und bereits verwendete Ziele werden übersprungen.
+
+Bei gleicher Sortierung entscheidet die UUID. Titel folgen der Sprache der Ausgabe. Zulässig sind 1 bis 1.000 Plätze. Die Vorschau im Formular dient zur Orientierung. Für die Freigabe zählt die neu berechnete Auswahl des Kandidaten. Ein leeres optionales Raster entfällt, ein fehlendes Pflichtziel verhindert die Aktivierung.

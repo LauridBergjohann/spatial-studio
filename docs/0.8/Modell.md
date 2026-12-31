@@ -32,3 +32,9 @@ erDiagram
   RELEASES ||--o| DOMAIN_IMPORTS : beleg
   RELEASES ||--o{ ACTIVATIONS : stand
 ```
+
+## Beispiel für eine weitere Abfrage
+
+Ein Raster für zwei Modelle ab zwölf Jahren braucht keine neuen Seiten und keine neue Tabelle. Für eine spätere Erweiterung den Namen `ageTwelve` in `querySchema` und in der Auswahl von `ModelList.svelte` zulassen. In `selectModels` nach den allgemeinen Ausschlüssen zusätzlich auf `q.name !== 'ageTwelve' || x.age >= 12` filtern. Die vorhandene Sortierung, die UUID bei Gleichstand und die Begrenzung bleiben bestehen.
+
+Ein synthetischer Test wählt `{ name: 'ageTwelve', order: 'age', limit: 2 }` für die Alter 10, 12 und 14. Erwartet werden 12 und 14. Ein weiterer Treffer mit 12 verdrängt 14. Der Freigabevergleich muss Eintritt, Reihenfolge und Wegfall melden, auch wenn am Raster nichts bearbeitet wurde. Außerdem beide Sprachen, keine Treffer und den Rücksprung prüfen. Die Website empfängt das vorhandene Kartenformat. Das Beispiel beschreibt eine mögliche Erweiterung. Die drei eingebauten Abfragen sind `overview`, `series` und `similar`.

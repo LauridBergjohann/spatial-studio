@@ -8,8 +8,11 @@ node --env-file=$config scripts/migrate.ts
 $plan = node --env-file=$config scripts/collections.ts --plan $copy | ConvertFrom-Json
 $plan
 $plan.models
-node --env-file=$config scripts/collections.ts --prepare $copy $plan.planHash
-# Anschließend den Kandidaten und seine Ausgabe prüfen
+if ($plan.status -ne 'new') { throw 'Status und Gründe prüfen' }
+$result = node --env-file=$config scripts/collections.ts --prepare $copy $plan.planHash
+if ($LASTEXITCODE -ne 0) { throw 'Vorbereitung abgebrochen' }
+$releaseId = ($result | Select-String '^Kandidat ').Line.Split(' ')[1]
+# Erst nach Prüfung des Kandidaten und seiner Ausgabe ausführen
 node --env-file=$config scripts/collections.ts --apply $copy $releaseId
 ```
 

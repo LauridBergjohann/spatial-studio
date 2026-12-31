@@ -1,4 +1,8 @@
-# Spatial Studio 0.7
+# Spatial Studio 0.8
+
+**Sammlungen** verbindet Modellseiten mit Designern, Serien, Referenzen, Sammlungen und geprüften Bausätzen. Eine Freigabe aktualisiert Karten, Detail, Downloads, Suche, Teilen-Link und Sitemap in beiden Sprachen. Die laufende lokale Testwebsite zeigt den neuen Stand beim nächsten Abruf.
+
+[Sammlungen bearbeiten](docs/0.8/Rundgang.md) · [Datenmodell und Beispiel](docs/0.8/Modell.md) · [Übernahme und Dateiaustausch](docs/0.8/Import.md) · [Delivery](docs/0.8/Delivery.md) · [Abnahme](docs/0.8/Abnahme.md) · [Rückweg](docs/0.8/Rueckweg.md) · [Korrekturen an 0.7](docs/0.8/Review.md) · [Entwicklungsplan](docs/0.8/Entwicklungsplan.md)
 
 Seiten und Beiträge teilen sich einen zweisprachigen Editor für die 16 eingebauten Page Sections. In **Website** lassen sich die globalen Texte und Markenbilder getrennt bearbeiten. Die Vorschau zeigt einen Freigabestand als Ganzes. Beim Aktivieren werden nur ausgewählte Revisionen übernommen.
 
@@ -8,9 +12,9 @@ Seiten und Beiträge teilen sich einen zweisprachigen Editor für die 16 eingeba
 
 [Mediathek und Einzelwechsel](docs/0.5/Medien.md) · [Medienprofile und Grenzen](docs/0.5/Profile.md) · [Korrekturen an 0.4b](docs/0.5/Review.md)
 
-[Abnahmetests](docs/0.4/Abnahme.md) · [Datenmodell und API](docs/0.4/Kern-0.4b.md) · [Übernahme und Rückkehr](docs/0.4/Wechsel.md) · [Plan](docs/0.4/Spatial-Studio-Entwicklungsplan-0.4b.md)
+[Abnahmetests](docs/0.4/Abnahme.md) · [Datenmodell und API](docs/0.4/Kern-0.4b.md) · [Übernahme und Rückkehr](docs/0.4/Wechsel.md) · [Historischer Plan](docs/0.4/Spatial-Studio-Entwicklungsplan-0.4b.md)
 
-**Bestehende Installation von 0.7** · Mit der passenden lokalen Konfiguration genügen `docker compose up -d --wait` und `npm start`. In der getrennten Website-Kopie `npm run preview:blog` ausführen. Für einen 0.3-Bestand zuerst die Übernahmeanleitung lesen. Keine weitere Owner-Einrichtung und kein erneuter Quellenimport.
+**Bestehende Installation von 0.8** · Mit der passenden lokalen Konfiguration genügen `docker compose up -d --wait` und `npm start`. In der getrennten Website-Kopie `npm run preview:blog` ausführen. Vor dem Wechsel von 0.7 die [getrennte Wiederherstellung](docs/0.8/Rueckweg.md) und den [Import](docs/0.8/Import.md) lesen. Für frühere Installationen die jeweiligen Zwischenschritte beachten. Keine weitere Owner-Einrichtung und kein erneuter Quellenimport.
 
 Lokale Redaktion für Deutsch und Englisch mit SvelteKit, Better Auth, Page Sections 0.14 und PostgreSQL 18. Eine Freigabe aktualisiert beide Sprachen und die Medien gemeinsam. Die lokale Website-Kopie zeigt neue Freigaben nach einem normalen Neuladen. Es gibt keine Verbindung zur produktiven Website.
 
@@ -29,7 +33,7 @@ npm run migrate
 npm run owner
 ```
 
-`setup` erzeugt einmalig eine private `.env` mit zufälligen, voneinander unabhängigen Schlüsseln. Die Datei zusammen mit den lokalen Daten aufbewahren. `migrate` spielt die nummerierten SQL-Dateien aus `migrations/` in einer Transaktion ein. Der PostgreSQL-Port ist ausschließlich über `127.0.0.1:5485` erreichbar.
+`setup` erzeugt einmalig eine private `.env` mit zufälligen, voneinander unabhängigen Schlüsseln. Die Datei zusammen mit den lokalen Daten aufbewahren. `migrate` spielt die nummerierten SQL-Dateien aus `migrations/` in einer Transaktion ein. Der PostgreSQL-Port ist ausschließlich über `127.0.0.1:5486` erreichbar.
 
 Bei `owner` eine lokale E-Mail-Adresse und zweimal ein Passwort mit 12 bis 128 Zeichen eingeben. Die Eingabe des Passworts bleibt unsichtbar. Es wird keine E-Mail verschickt. Es gibt genau ein Konto. Die Einrichtung ist nur im Terminal möglich.
 
@@ -80,10 +84,10 @@ npm start
 1. Öffne den Beitrag. Beim Pilot ist der Bildvergleich ausgewählt. Unter **Beitragsdaten** stehen Titel, Beschreibung, Slug, Datum, IDs und das Titelbild. Die Datumsangabe erwartet ISO 8601 mit Zeitzone, beispielsweise `2026-11-01T00:00:00+01:00`. Tags und Projekt-IDs mit Komma trennen.
 2. Wechsle zwischen DE und EN. Die Reihenfolge und gemeinsame Bildauswahl gelten für beide Sprachen. Die Pfeiltasten-Schaltflächen unten links lassen sich mit Tab und Eingabe bedienen. Auf schmalen Bildschirmen wechselst du zwischen Struktur, Vorschau und Eigenschaften.
 3. Klicke eine Section in der Liste oder Vorschau an. Im Modus **Vorschau** lassen sich der Regler und andere Komponenten direkt bedienen. Zum Bearbeiten zurückwechseln. **Speichern** erlaubt Lücken. Ein veralteter Tab kann neuere Änderungen weder speichern noch freigeben.
-4. Über **JSON** bearbeitest du die ausgewählte Section mit beiden Sprachen. **Zurücksetzen** verwirft den Puffer. **JSON exportieren** lädt den aktuellen Entwurf einschließlich der privaten Bildreferenzen herunter. Die Bilddateien sind separat zu sichern.
-5. Prüfe in einem zweiten Terminal mit `npm run client -- de`, dass der Entwurf fehlt. **Lokal veröffentlichen** prüft und speichert mit einem Klick den aktuell angezeigten Stand. Rufe dieselbe Abfrage sofort wieder auf. Weitere gespeicherte Änderungen sind erst nach der nächsten Freigabe sichtbar.
+4. **Speichern** hält den Beitrag privat. Mit `npm run client -- de` den veröffentlichten Stand überprüfen. Im Freigabevergleich nur die gewünschten Fassungen auswählen, beide Sprachen prüfen und aktivieren.
+5. Die Abfrage im zweiten Terminal wiederholen und die Website neu laden. Für das Anlegen eines weiteren Modells dem [Rundgang](docs/0.8/Rundgang.md) folgen.
 
-Zum Beenden im Serverterminal Strg+C drücken. `docker compose stop` stoppt die Datenbank. Das Volume bleibt erhalten. Für eine vollständige Sicherung gehören das Datenbank-Volume, `.local/studio-07/` und die private Konfiguration zusammen.
+Zum Beenden im Serverterminal Strg+C drücken. `docker compose stop` stoppt die Datenbank. Das Volume bleibt erhalten. Für eine vollständige Sicherung gehören das Datenbank-Volume, `.local/studio-08/` und die private Konfiguration zusammen.
 
 ## Content Delivery API v1
 
@@ -103,7 +107,9 @@ npm run client -- en blog/changing-light
 | `GET /api/v1/posts?locale=de&view=search` | Alle Teaser mit lokalisiertem Text `body` aus den freigegebenen Sections |
 | `GET /api/v1/posts/blog/warum-ich-wieder-blogge?locale=de` | Deutscher Beitrag mit Sections |
 | `GET /api/v1/posts/blog/why-im-blogging-again?locale=en` | Englischer Beitrag mit Sections |
-| `GET /media/<uuid>` | Freigegebene Bildversion, ohne Schlüssel abrufbar |
+| `GET /api/v1/site?locale=de&view=discovery` | Such- und Sitemap-Daten aus einer Aktivierung |
+| `GET /api/v1/site?locale=en&model=<key>` | Modell mit umgebender Seite und Medien gemäß [Vertrag](docs/0.8/Delivery.md) |
+| `GET /media/<uuid>` | Freigegebene Dateiversion, ohne Schlüssel abrufbar |
 
 Die API liefert die vollständige Liste pro Sprache ohne Seitennavigation. Bei gleichem Beitragsdatum entscheidet die ID. Seit 0.3 enthält die Freigabe den tatsächlichen Bildtyp `imageMime`, optional die Projekt-ID `teaserFrom` und das redaktionelle Änderungsdatum `updatedAt`. Bei der ersten Freigabe gilt das Datum aus der Quelle, sofern vorhanden. Eine spätere inhaltliche Neufreigabe setzt das Änderungsdatum für beide Sprachfassungen. Der normale Teaser enthält weder Sections noch Suchtext. `npm run migrate` erzeugt den Suchtext für bestehende 0.2-Freigaben aus ihren öffentlichen Daten.
 
@@ -144,19 +150,27 @@ Fehler liefern JSON mit `error`. Fehlende oder falsche Schlüssel ergeben 401, f
 
 ## Grenzen und Speicherung
 
-- Die Formulare unterstützen `richText`, `image`, `mediaText` und `comparison`. Über **Weitere per JSON** lassen sich auch `heading`, `panel`, `code` und `hero` ohne Video verwenden. Verschachtelte Sprachpaare werden vor der Paketvalidierung aufgelöst. Erweiterungsfelder bleiben im Entwurf und in den Revisionen. Für die Auslieferung gilt eine Positivliste.
+- Der gemeinsame Editor unterstützt die [16 eingebauten Bausteine](docs/0.7/Bausteine.md). Für den Modellbestand gibt es eigene Formulare. Der lokale Bausatzimport benötigt `pdfinfo` und `pdftoppm` aus Poppler. Er akzeptiert Anleitungen bis 96 MiB in einem geprüften Ordner. Das normale Uploadlimit bleibt bestehen.
 - Private Bilder sind über `/private/<uuid>` nur mit Sitzung lesbar. Unterstützt werden einzelne JPEG-, PNG- und WebP-Bilder bis 12 MiB, 32 Megapixel und 8192 Pixel pro Seite. Sharp decodiert und orientiert die Bilder und speichert sie ohne Originalmetadaten neu. Die Bilddateien können sich daher vom Original unterscheiden.
 - Jede Ersetzung bekommt eine neue ID. Eine Freigabe prüft die gespeicherten Dateien einschließlich Prüfsumme, legt eine unveränderliche Revision an und schaltet Sprachfassungen sowie Bildversionen in einer Transaktion frei. Bereits freigegebene Datei-URLs bleiben bis zu Sperre oder Fristablauf gültig. Rücknahmen und Rücksprünge erfolgen über den Freigabebefehl.
 - Die Anwendung ist ausschließlich für den lokalen Einzelplatzbetrieb vorgesehen. Der Leseschlüssel gewährt keinen Redaktionszugang. Better Auth verwendet serverseitige Sitzungen. Öffentliche Auth-Endpunkte sind nicht eingebunden.
 
 ## Prüfen
 
+Die [Abnahme von 0.8](docs/0.8/Abnahme.md) enthält den vollständigen Ablauf mit isolierten Datenbanken, den Website-Proben und den benötigten Ausgangsständen.
+
 Docker starten, `npm run setup` und `docker compose up -d --wait` ausführen. Falls Chromium für Playwright fehlt, einmalig `npx playwright install chromium` ausführen.
 
 ```powershell
 npm run check
 npm run build
+npm run test:catalogue
 npm run test:review-04b
+npm run test:review-05
+npm run test:review-06
+npm run test:review-07
+npm run test:review-save
+npm run test:domains
 npm run test:core
 npm run test:media
 npm run test:resources
@@ -165,7 +179,7 @@ npm test
 npm test -- ../bergjohann-com-studio-test
 ```
 
-Die letzte Zeile ist optional. Jeder Lauf erstellt eine eigene Datenbank, Leserolle, Medienablage, Zufallszugänge und einen Server an einem eigenen lokalen Port. Die Tests prüfen unter anderem Doppelimport, Zugriffsschutz, Freigabe über Chromium, den externen HTTP-Client, Dateiausfall, konkurrierende Änderungen, alle vier Editoren, JSON und einen Serverneustart. Die isolierten Daten werden nach dem Test entfernt. Screenshots bleiben lokal unter `.local/test/`.
+Die letzte Zeile ist optional. Jeder Lauf erstellt eine eigene Datenbank, Leserolle, Medienablage, Zufallszugänge und einen Server an einem eigenen lokalen Port. Die Tests prüfen unter anderem Doppelimport, Zugriffsschutz, Freigabe über Chromium, den externen HTTP-Client, Dateiausfall, konkurrierende Änderungen, Editoren, Fachdaten und einen Serverneustart. Die isolierten Daten werden nach dem Test entfernt. Screenshots bleiben lokal unter `.local/test/`.
 
 ## Spätere Optionen
 
