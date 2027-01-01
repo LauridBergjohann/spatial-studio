@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { beforeNavigate, replaceState } from '$app/navigation';
+  import { beforeNavigate } from '$app/navigation';
   import { page } from '$app/state';
   import { type Fields, type Locale, locales, status, trans } from './content.ts';
   import { sectionOf, move } from './editor.ts';
@@ -15,6 +15,19 @@
   import History from './History.svelte';
   import { copySection, editAnchor, recover } from './document.ts';
   import SectionForm from './SectionForm.svelte';
+  import { reflect } from './selection.js';
+  let mounted = $state(false),
+    menuKey = $state('');
+  $effect(() => {
+    if (mounted && id)
+      reflect({
+        id,
+        lang,
+        tab,
+        section: menus ? undefined : selected,
+        entry: menus ? menuKey : undefined
+      });
+  });
   let historyControl = $state<History>();
   let outline = $state(false),
     adding = $state(false),
@@ -146,6 +159,7 @@
     if (next !== id) {
       outline = false;
       selected = '';
+      menuKey = '';
       quick = false;
     }
     id = next;
@@ -154,8 +168,6 @@
     if (!rows.some((s: Fields) => s.id === selected)) selected = rows[0]?.id ?? '';
     initial = JSON.stringify(x.draft);
     recalculate = false;
-    const path = location.pathname + '?id=' + id + '&lang=' + lang;
-    if (location.pathname + location.search !== path) replaceState(path, {});
   }
   async function load(key?: string) {
     const next = await request('');
@@ -183,7 +195,7 @@
           node.open = true;
           node.scrollIntoView({ block: 'center' });
         }
-      } else if (p.get('section')) {
+      } else if (p.get('section') && d.sections?.some((s: Fields) => s.id === p.get('section'))) {
         await focusSection(p.get('section')!);
         const node = document.getElementById('section-' + p.get('section'));
         node?.scrollIntoView({ block: 'center' });
@@ -193,6 +205,16 @@
             [Number(field[4])]?.querySelector<HTMLElement>('textarea,button')
             ?.focus();
       }
+      if (menus && p.has('entry')) {
+        const node = document.getElementById('entry-' + p.get('entry'));
+        if (node instanceof HTMLDetailsElement) {
+          for (let n: HTMLElement | null = node; n; n = n.parentElement)
+            if (n instanceof HTMLDetailsElement) n.open = true;
+          menuKey = p.get('entry')!;
+        }
+      }
+      if (['Baum', 'Inhalt', 'Details'].includes(p.get('tab') ?? '')) tab = p.get('tab')!;
+      mounted = true;
     });
   });
   function choose(next: string) {
@@ -399,7 +421,7 @@
       </div>
       {#key id}
         {#if menus}
-          <PanelMenu doc={d} {rows} {lang} icons={list.icons} />
+          <PanelMenu doc={d} {rows} {lang} icons={list.icons} bind:selected={menuKey} />
         {:else if standard}
           {#if d.sectionSpec && current.kind === 'catalog' && slots[current.source_key]}
             <article>

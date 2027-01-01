@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { beforeNavigate, replaceState } from '$app/navigation';
+  import { beforeNavigate } from '$app/navigation';
   import { groups, type Group, errorFor, example } from '../../lib/website.ts';
   import { recover } from '../../lib/document.ts';
   import { type Fields, locales, type Locale, status } from '../../lib/content.ts';
@@ -8,6 +8,10 @@
   import Review from '#lib/Review.svelte';
   import Attachment from '#lib/Attachment.svelte';
   import Nav from '#lib/Nav.svelte';
+  import { reflect } from '#lib/selection.js';
+  $effect(() => {
+    if (current?.group_id) reflect({ group: current.group_id, lang });
+  });
   let list = $state<Fields>({ rows: [] }),
     current = $state<Fields>(),
     d = $state<Fields>(),
@@ -94,7 +98,6 @@
         mode = 'all';
         document.querySelector('main')?.scrollTo(0, 0);
       } else hint = 'Entwurf gespeichert';
-      replaceState('/website?group=' + next.group_id, {});
     } catch (e) {
       problem = (e as Error).message;
     } finally {

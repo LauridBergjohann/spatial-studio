@@ -111,13 +111,46 @@
   beforeNavigate(({ cancel }) => {
     if (!confirmDirty()) cancel();
   });
+  import { reflect } from './selection.js';
+  let mounted = $state(false);
+  $effect(() => {
+    if (mounted && !pick)
+      reflect({
+        id: detail?.id,
+        file: detail ? file : undefined,
+        tab: detail ? tab : undefined,
+        lang: locale,
+        type: mime
+      });
+  });
   onMount(() => {
     locale = lang;
     if (pick) search.focus();
     const params = new URLSearchParams(location.search);
-    if (!pick && params.get('type') === 'video') mime = 'video';
+    const type = params.get('type');
+    if (
+      !pick &&
+      type &&
+      [
+        'video',
+        'image',
+        'application/pdf',
+        'model/gltf-binary',
+        'image/vnd.radiance',
+        'application/json'
+      ].includes(type)
+    )
+      mime = type;
+    if (!pick && params.get('lang') === 'en') locale = 'en';
     const id = pick ? '' : params.get('id');
-    void refresh(false, id ?? '');
+    void refresh(false, id ?? '').then(() => {
+      if (id && detail?.id === id) {
+        const t = params.get('tab');
+        if (t && ['Details', 'Versionen', 'Verwendungen'].includes(t)) tab = t;
+        if (detail.files.some((f) => f.id === params.get('file'))) file = params.get('file')!;
+      }
+      mounted = true;
+    });
     return () => clearTimeout(timer);
   });
   const words = (s: string) =>

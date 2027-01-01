@@ -3,8 +3,13 @@
   import { move } from './editor.ts';
   import LinkDialog from './LinkDialog.svelte';
   let editing = $state<Fields>();
-  let { doc, rows, lang, icons }: { doc: Fields; rows: Fields[]; lang: Locale; icons: string[] } =
-    $props();
+  let {
+    doc,
+    rows,
+    lang,
+    icons,
+    selected = $bindable('')
+  }: { selected?: string; doc: Fields; rows: Fields[]; lang: Locale; icons: string[] } = $props();
   let main = $derived(doc.area === 'main');
   const label = (e: Fields) => {
     const x = rows.find((y) => y.id === e.href?.targetId);
@@ -23,7 +28,14 @@
 </script>
 
 {#snippet item(e: Fields, group: Fields[], i: number, parent = '')}
-  <details id={'entry-' + e.id} open={!e.href}>
+  <details
+    id={'entry-' + e.id}
+    open={!e.href}
+    ontoggle={(event) => {
+      if (event.currentTarget.open) selected = e.id;
+      else if (selected === e.id) selected = '';
+    }}
+  >
     <summary>{label(e)} {e.hidden ? ' · ausgeblendet' : ''}</summary>
     <div class="controls">
       <button onclick={() => (editing = e)}>Ziel und Beschriftung · {label(e)}</button>

@@ -118,13 +118,30 @@
       });
     else canvas?.scrollTo({ top: 0, behavior });
   }
+  import { reflect } from './selection.js';
+  let mounted = $state(false);
+  $effect(() => {
+    if (mounted)
+      reflect({
+        section: section?.id,
+        locale: lang,
+        tab: section ? tab : undefined,
+        pane,
+        meta: section ? undefined : '1'
+      });
+  });
   onMount(() => {
     const params = new URLSearchParams(location.search);
-    if (params.has('section')) {
-      selected = params.get('section') ?? '';
-      lang = params.get('locale') === 'en' ? 'en' : 'de';
+    lang = params.get('locale') === 'en' || params.get('lang') === 'en' ? 'en' : 'de';
+    if (params.has('section') || params.has('meta')) {
+      selected = draft.sections.find((s) => s.id === params.get('section'))?.id ?? '';
       changePane('Eigenschaften');
+      if (selected && ['Layout', 'JSON'].includes(params.get('tab') ?? ''))
+        switchTab(params.get('tab')!);
     }
+    const panel = params.get('pane');
+    if (panel && ['Vorschau', 'Struktur', 'Eigenschaften'].includes(panel)) pane = panel;
+    mounted = true;
     document.fonts.ready.then(() => requestAnimationFrame(() => showSelection('instant')));
   });
   beforeNavigate(({ cancel, willUnload }) => {

@@ -1,8 +1,10 @@
 <script lang="ts">
+  import JsonTree from '#lib/JsonTree.svelte';
+  import { reflect } from '#lib/selection.js';
   import Nav from '#lib/Nav.svelte';
   import { onMount } from 'svelte';
   import { operations, requestPath } from '#lib/api-spec.js';
-  import { replaceState } from '$app/navigation';
+
   import Copy from '@lucide/svelte/icons/copy';
   import Play from '@lucide/svelte/icons/play';
   import Download from '@lucide/svelte/icons/download';
@@ -10,6 +12,15 @@
   let { data }: { data: PageData } = $props();
   let current = $state('collections'),
     values = $state<Record<string, string>>({ locale: 'de' });
+  let ready = $state(false),
+    tree = $state(false);
+  $effect(() => {
+    if (!ready) return;
+    const params: Record<string, string> = { operation: current };
+    for (const f of op.inputs) if (values[f.name]) params[f.name] = values[f.name];
+    if (tree) params.format = 'tree';
+    reflect(params);
+  });
   let result = $state(''),
     status = $state(0),
     time = $state(0),
@@ -64,9 +75,6 @@
     if (!path || busy) return;
     reset();
     busy = true;
-    const params = new URLSearchParams({ operation: current });
-    for (const f of op.inputs) if (values[f.name]) params.set(f.name, values[f.name]);
-    replaceState('/developer?' + params, {});
     const t = performance.now();
     try {
       const r = await fetch('/developer/query', {
@@ -95,6 +103,8 @@
     origin = location.origin;
     const q = new URLSearchParams(location.search);
     select(q.get('operation') ?? 'collections', q);
+    tree = q.get('format') === 'tree';
+    ready = true;
     void run();
   });
 </script>
@@ -211,12 +221,18 @@
               {status}
               {status === 200 ? 'OK' : ''}
             </span><small>{time} ms · JSON</small>{/if}
+          <div class="formats" role="group" aria-label="Antwortansicht">
+            <button aria-pressed={!tree} onclick={() => (tree = false)}>Raw JSON</button>
+            <button aria-pressed={tree} onclick={() => (tree = true)}>JSON-Baum</button>
+          </div>
           <button class="link" disabled={!result} onclick={() => copy(result)}>
             <Copy size={15} /> JSON kopieren
           </button>
         </div>
         <div class="report" role="status">{message}</div>
-        {#if result}<pre>{result}</pre>{:else}<p>
+        {#if result}{#if tree}<div class="tree">
+              <JsonTree value={JSON.parse(result)} />
+            </div>{:else}<pre>{result}</pre>{/if}{:else}<p>
             {busy
               ? 'Frage Daten ab …'
               : path
@@ -364,7 +380,25 @@
     color: var(--red);
     background: #fff1f1;
   }
-  pre {
+  .formats {
+    display: flex;
+    gap: 3px;
+  }
+  .formats button {
+    min-height: 32px;
+    font-size: 12px;
+    padding: 4px 10px;
+  }
+  .formats button[aria-pressed='true'] {
+    color: var(--teal);
+    background: #def4f0;
+    border-color: #75cec5;
+  }
+  .bar {
+    flex-wrap: wrap;
+  }
+  pre,
+  .tree {
     margin: 0;
     padding: 20px;
     max-height: 58vh;
@@ -377,6 +411,9 @@
       monospace;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+  .tree {
+    white-space: normal;
   }
   .report:not(:empty),
   .response p {

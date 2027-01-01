@@ -134,6 +134,19 @@ try {
     page.getByRole('combobox', { name: 'Eintrag', exact: true }).locator('option:checked')
   ).toContainText(fixture.title);
   await shot('Developer');
+  await b('JSON-Baum').click();
+  await e(page).toHaveURL(/format=tree/);
+  const branch = page.locator('.tree summary').filter({ hasText: 'entry' });
+  await branch.click();
+  const fields = page.locator('.tree summary').filter({ hasText: 'fields' });
+  await fields.click();
+  await page.locator('.tree summary').filter({ hasText: '[0]' }).click();
+  await e(page.locator('.tree')).toContainText(fixture.sku);
+  await shot('Baum');
+  await branch.click();
+  await e(fields).toBeHidden();
+  await b('Raw JSON').click();
+  assert.deepEqual(JSON.parse(await page.locator('pre').innerText()), saved);
   await page.getByLabel('Sprache').selectOption('de');
   await b('Abfragen').click();
   await e(page.locator('pre')).toContainText(fixture.de);

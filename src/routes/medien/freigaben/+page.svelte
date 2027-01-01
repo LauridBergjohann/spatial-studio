@@ -24,6 +24,11 @@
     environment: 'HDR-Umgebung',
     model: 'Modellpaket'
   };
+  import { reflect } from '#lib/selection.js';
+  let mounted = $state(false);
+  $effect(() => {
+    if (mounted) reflect({ id: item?.id, profile, file: source });
+  });
   onMount(async () => {
     try {
       source = new URLSearchParams(location.search).get('file') ?? '';
@@ -31,6 +36,11 @@
       const r = await fetch('/resources');
       if (!r.ok) throw Error('Anmeldung prüfen');
       list = await r.json();
+      const p = new URLSearchParams(location.search);
+      const selected = list.find((x) => x.id === p.get('id'));
+      if (selected) open(selected);
+      else if (Object.hasOwn(profiles, p.get('profile') ?? '')) profile = p.get('profile')!;
+      mounted = true;
     } catch (e) {
       error = (e as Error).message;
     }

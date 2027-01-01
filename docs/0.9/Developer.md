@@ -11,11 +11,17 @@ Jeder Eintrag verwendet die Felddefinitionen seiner eigenen letzten Freigabe. Um
 
 Gespeicherte private Einträge aus früheren Installationen werden erst bei einer bewussten Veröffentlichung übernommen. Erforderlich sind die Titel DE und EN. Ein fehlender Feldwert erscheint als `null`. Zweisprachige Felder liefern den Wert der angefragten Sprache ohne automatischen Ersatz. Text, Zahl, Auswahl und Ja/Nein verwenden gemeinsame Werte.
 
+Optionale Basisangaben erscheinen unter `eyebrow`, `subtitle` und `description`. Detail-Sections stehen unter `entry.sections` in redaktioneller Reihenfolge. Wie bei Seiten werden Texte lokalisiert und Links und Dateien beim Freigeben aufgelöst. Die entsprechenden Schlüssel fehlen in früheren Fassungen ohne diese Inhalte.
+
 Die eigenen Typen erzeugen keine Seiten, Suchtreffer oder Feed-Einträge auf einer konsumierenden Website. Die Anwendung entscheidet, wie sie den Inhalt darstellt. Die integrierte Sammlung **Modelle** hat weiterhin ihren eigenen Vertrag. Deren redaktionelle Zusatzfelder bleiben privat.
 
 ## Developer
 
 **Developer** bietet Leseabfragen über dieselben GET-Routen wie die Website. Wähle eine Operation und die Parameter. Die Ansicht zeigt Adresse, Status, Dauer und JSON. **cURL für den Server** erzeugt ein Beispiel mit einer Umgebungsvariable. Die Anzeige lässt sich auch als Link mit den gewählten Parametern teilen. Der Empfänger benötigt eine eigene Sitzung.
+
+**Raw JSON** und **JSON-Baum** zeigen dieselbe Antwort. Im Baum öffnest du Objekte und Listen mit einem Klick oder über die Tastatur. **JSON kopieren** übernimmt immer die vollständige Antwort. Der Link merkt sich auch die gewählte Ansicht.
+
+Für die heutige Seitenabfrage unter `/site` im Baum **content** und darunter **sections** öffnen. Das Einklappen verändert die übertragene Datenmenge nicht.
 
 Die Spezifikation steht nach der Anmeldung unter [OpenAPI 3.1](http://127.0.0.1:5181/developer/openapi.json) zum Lesen und Herunterladen bereit. Für API-Clients gibt es dieselbe Beschreibung mit Bearer-Authentifizierung unter `/api/v1/openapi.json`. Der Serverpfad in der Spezifikation ist relativ zum Studio-Host.
 
