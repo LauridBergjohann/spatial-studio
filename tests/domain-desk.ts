@@ -50,12 +50,13 @@ try {
   await p.keyboard.press('Enter');
   await e(p.getByLabel('Modellname')).toBeVisible();
   await shot('02-Modell');
-  await button('Anleitung & Teile').click();
+  await button('Detail-Sections').click();
+  await p.locator('[data-block="parts-list"] .summary').click();
   await e(p.locator('tbody tr')).toHaveCount(45);
   await p.getByLabel('Teile suchen').fill('3020');
   await e(p.locator('tbody')).toContainText('3020');
   await shot('03-Inventar');
-  await button('Grunddaten & Adresse').click();
+  await button('Allgemeine Informationen').click();
   await b.page.goto(url);
   const field = p.getByLabel('Modellname'),
     other = b.page.getByLabel('Modellname');

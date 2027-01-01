@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import { beforeNavigate, replaceState } from '$app/navigation';
+  import { beforeNavigate } from '$app/navigation';
   import Plus from '@lucide/svelte/icons/plus';
   import Search from '@lucide/svelte/icons/search';
   import Undo from '@lucide/svelte/icons/undo-2';
@@ -13,14 +13,24 @@
   import { type Fields, type Locale, status } from '#lib/content.js';
   import { collection, display } from '#lib/collections.js';
   import { recover } from '#lib/document.js';
-  const tabs = [
-    'Grunddaten & Adresse',
-    'Geschichte & Galerie',
-    'Beteiligte & Serie',
-    'Anleitung & Teile',
-    'Empfehlungen & Sammlungen',
-    'Vorschau & Freigabe'
-  ];
+  import { reflect } from '#lib/selection.js';
+  import { activeBlock, detailOrder } from '#lib/detail.js';
+  import DetailSections from '#lib/DetailSections.svelte';
+  const tabs = ['Allgemeine Informationen', 'Detail-Sections'];
+  let mounted = $state(false),
+    active = $state(''),
+    uploading = $state(false);
+  $effect(() => {
+    if (!mounted) return;
+    const selection = d && tab === 1 && detailOrder(d).includes(active) ? active : undefined;
+    reflect({
+      type: family,
+      id,
+      lang,
+      tab: id ? (tab === 1 ? 'details' : 'general') : undefined,
+      section: selection
+    });
+  });
   let list = $state<Fields>({ rows: [] }),
     rows: Fields[] = $derived(list.rows),
     family = $state<Family>('model'),
@@ -106,8 +116,10 @@
     cursor = '';
     base = JSON.stringify(fresh?.draft) ?? '';
     pane = !!fresh;
-    if (!keep) tab = 0;
-    replaceState('/sammlungen?type=' + family + (next ? '&id=' + next : '') + '&lang=' + lang, {});
+    if (!keep) {
+      tab = 0;
+      active = '';
+    }
     await tick();
     if (!keep) document.querySelector<HTMLElement>('.workspace-heading')?.focus();
   }
@@ -181,7 +193,20 @@
       if (Object.hasOwn(labels, p.get('type') ?? '')) family = p.get('type') as Family;
       list = await collection();
       if (p.get('id')) await show(p.get('id')!);
-      if (p.has('tab')) tab = Math.min(5, Math.max(0, Number(p.get('tab')) || 0));
+      const t = p.get('tab');
+      if (
+        family === 'model' &&
+        d &&
+        (['1', '3', '4', 'details'].includes(t ?? '') || p.has('section'))
+      ) {
+        tab = 1;
+        active =
+          p.get('section') ??
+          { '1': 'description', '3': 'assembly-instructions', '4': 'related' }[t ?? ''] ??
+          '';
+        if (!detailOrder(d).includes(active)) active = '';
+      }
+      mounted = true;
     });
   });
 </script>
@@ -277,7 +302,10 @@
             {#if detail.can_discard}<button class="discard" onclick={() => command('discard')}>
                 Entwurf verwerfen
               </button>{/if}
-            <button disabled={!dirty || !!current.archived_at} onclick={() => command('save')}>
+            <button
+              disabled={uploading || !dirty || !!current.archived_at}
+              onclick={() => command('save')}
+            >
               Speichern
             </button>
             <button disabled={dirty || !!current.archived_at} onclick={() => (review = 'preview')}>
@@ -297,7 +325,11 @@
           · {current.live ? 'aktiv v' + current.live : 'privat'}
         </small>
         {#if family === 'model'}<div class="tabs">
-            {#each tabs as title, i}<button aria-pressed={i === tab} onclick={() => (tab = i)}>
+            {#each tabs as title, i}<button
+                aria-pressed={i === tab}
+                disabled={uploading}
+                onclick={() => (tab = i)}
+              >
                 {title}
               </button>{/each}
           </div>{/if}
@@ -307,104 +339,126 @@
           <small>
             Texte · {lang.toUpperCase()} &nbsp; / &nbsp; Zuordnung, Dateien und Reihenfolge · DE + EN
           </small>
-          {#if d.domain === 'model'}<a
-              class="link"
-              href={'/raeumlich?model=' + id}
-              target="_blank"
-              rel="noopener"
-            >
-              Modell in Szene öffnen ↗
-            </a>{/if}
-          {#key id}<DomainForm
-              {d}
-              settings={detail.settings?.draft}
-              {rows}
-              {current}
-              {lang}
-              {tab}
-              {remember}
-              {refresh}
-              {reload}
-            />{/key}
-        </article>
-        <section>
-          {#if d.poster}<img
-              class="poster"
-              src={d.poster.replace('/private/', '/thumb/')}
-              alt="Kartenbild"
-            />{/if}
-          {#if family === 'kit' || family === 'model'}
-            <h2>3D-Modell</h2>
-            {const kit = $derived(family === 'kit' ? id : d.kitId)}
-            {#if kit}
-              {#key kit}<ModelView source={kit} title={display(current, lang)} compact />{/key}
-              {#if family === 'model'}<button class="link" onclick={() => (tab = 3)}>
-                  Bausatz ansehen oder wechseln
-                </button>{/if}
-            {:else}<button onclick={() => (tab = 3)}>Bausatz auswählen</button>{/if}
+          {#if family === 'model' && tab === 1}
+            {#key id}<DetailSections
+                doc={d}
+                own={id}
+                {lang}
+                assets={detail.assets}
+                bind:uploading
+                bind:active
+              >
+                {#snippet special(block: string)}
+                  <DomainForm
+                    d={d!}
+                    settings={detail?.settings?.draft}
+                    {rows}
+                    current={current!}
+                    {lang}
+                    {block}
+                    {remember}
+                    {refresh}
+                    {reload}
+                  />
+                {/snippet}
+              </DetailSections>{/key}
+          {:else}
+            {#key id}<DomainForm
+                {d}
+                settings={detail.settings?.draft}
+                {rows}
+                {current}
+                {lang}
+                {remember}
+                {refresh}
+                {reload}
+              />{/key}
+            {#if family === 'kit' || family === 'model'}
+              {const kit = $derived(family === 'kit' ? id : d.kitId)}
+              <div class="between">
+                <h2>3D-Modell</h2>
+                {#if family === 'model'}<a
+                    class="link"
+                    href={'/raeumlich?model=' + id + '&lang=' + lang}
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    Modell in Szene öffnen ↗
+                  </a>{/if}
+              </div>
+              {#if kit}{#key kit}<ModelView source={kit} title={display(current, lang)} />{/key}
+              {:else}<small>Für die 3D-Ansicht einen geprüften Bausatz auswählen.</small>{/if}
+            {/if}
           {/if}
-          <h2>Stand</h2>
-          {#each ['de', 'en'] as l}<small>
-              {l.toUpperCase()} · {d.title?.[l] &&
-              (family !== 'model' || (d.description?.[l] && d.story.headline?.[l]))
-                ? 'Grundtexte vorhanden'
-                : 'Texte ergänzen'}
-            </small>{/each}
-          {#if family === 'model' && (!d.poster || !d.kitId || !d.designerId || !d.story.included.image.src)}
-            <small class="note">
-              Fehlt · {[
-                !d.poster && 'Poster',
-                !d.kitId && 'Bausatz',
-                !d.designerId && 'Designer',
-                !d.story.included.image.src && 'Übersichtsbild'
-              ]
-                .filter(Boolean)
-                .join(', ')}
-            </small>{/if}
-          {#if current.share}<a
-              class="link"
-              target="_blank"
-              rel="noopener"
-              href={list.site + '/go/' + current.share}
-            >
-              /go/{current.share} ↗
-            </a>{/if}
-          {#if current.live && current.published}<a
-              class="link"
-              target="_blank"
-              rel="noopener"
-              href={list.site + '/' + lang + '/' + current.published[lang]}
-            >
-              Auf Website ansehen ↗
-            </a>{/if}
-          {#if !detail.can_discard && !current.live && family !== 'kit'}<small>
-              Einträge mit Verweisen, früherer Freigabe, Importbindung oder gesicherter Vorschau bleiben
-              geschützt.
-            </small>{/if}
-          <h2>Verwendungen</h2>
-          {#each detail.uses as x}
-            <a
-              class="use"
-              href={(x.family
-                ? '/sammlungen'
-                : x.kind === 'post'
-                  ? '/editor/' + x.source_key
-                  : '/seiten') +
-                '?id=' +
-                x.id +
-                '&lang=' +
-                lang +
-                '&tab=' +
-                (x.role === 'kit' ? 3 : x.role === 'series' || x.role === 'designer' ? 2 : 4)}
-            >
-              {display(x, lang)}<small>{x.status} · {x.pointer}</small>
-            </a>
-          {:else}<small>Keine direkten Verweise</small>{/each}
-          {#if family !== 'kit'}
-            {#if current.archived_at}<button onclick={() => command('restore')}>Wiederherstellen</button>
-            {:else}<button disabled={dirty} onclick={() => command('copy')}>Duplizieren</button>
-              <button disabled={dirty} onclick={() => command('archive')}>Archivieren</button>{/if}{/if}
-        </section>
+        </article>
+        {#if tab === 0}<section>
+            <h2>Stand</h2>
+            {#each ['de', 'en'] as l}<small>
+                {l.toUpperCase()} · {d.title?.[l] &&
+                (family !== 'model' ||
+                  (d.description?.[l] && (!activeBlock(d, 'description') || d.story.headline?.[l])))
+                  ? 'Grundtexte vorhanden'
+                  : 'Texte ergänzen'}
+              </small>{/each}
+            {#if family === 'model' && (!d.poster || !d.kitId || !d.designerId || (activeBlock(d, 'included') && !d.story.included.image.src))}
+              <small class="note">
+                Fehlt · {[
+                  !d.poster && 'Poster',
+                  !d.kitId && 'Bausatz',
+                  !d.designerId && 'Designer',
+                  activeBlock(d, 'included') && !d.story.included.image.src && 'Übersichtsbild'
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
+              </small>{/if}
+            {#if current.share}<a
+                class="link"
+                target="_blank"
+                rel="noopener"
+                href={list.site + '/go/' + current.share}
+              >
+                /go/{current.share} ↗
+              </a>{/if}
+            {#if current.live && current.published}<a
+                class="link"
+                target="_blank"
+                rel="noopener"
+                href={list.site + '/' + lang + '/' + current.published[lang]}
+              >
+                Auf Website ansehen ↗
+              </a>{/if}
+            {#if !detail.can_discard && !current.live && family !== 'kit'}<small>
+                Einträge mit Verweisen, früherer Freigabe, Importbindung oder gesicherter Vorschau
+                bleiben geschützt.
+              </small>{/if}
+            <h2>Verwendungen</h2>
+            {#each detail.uses as x}
+              <a
+                class="use"
+                href={(x.family
+                  ? '/sammlungen'
+                  : x.kind === 'post'
+                    ? '/editor/' + x.source_key
+                    : '/seiten') +
+                  '?id=' +
+                  x.id +
+                  '&lang=' +
+                  lang +
+                  '&tab=' +
+                  (x.role === 'kit' ? 3 : x.role === 'series' || x.role === 'designer' ? 2 : 4)}
+              >
+                {display(x, lang)}<small>{x.status} · {x.pointer}</small>
+              </a>
+            {:else}<small>Keine direkten Verweise</small>{/each}
+            {#if family !== 'kit'}
+              {#if current.archived_at}<button onclick={() => command('restore')}>
+                  Wiederherstellen
+                </button>
+              {:else}<button disabled={dirty} onclick={() => command('copy')}>Duplizieren</button>
+                <button disabled={dirty} onclick={() => command('archive')}>
+                  Archivieren
+                </button>{/if}{/if}
+          </section>{/if}
       </div>
     {:else}
       <div class="between">
@@ -567,8 +621,7 @@
   .gallery strong {
     font-size: 17px;
   }
-  .gallery img,
-  .poster {
+  .gallery img {
     width: 100%;
     object-fit: contain;
     aspect-ratio: 1.55;
@@ -579,7 +632,7 @@
     border-color: var(--teal);
   }
   .columns {
-    grid-template-columns: minmax(0, 1fr) clamp(205px, 20vw, 295px);
+    grid-template-columns: minmax(0, 1fr);
     gap: 20px;
     align-items: start;
   }
@@ -638,11 +691,7 @@
   .columns :global(label) {
     min-width: 0;
   }
-  @media (max-width: 1100px) {
-    .columns {
-      grid-template-columns: 1fr;
-    }
-  }
+
   @media (max-width: 740px) {
     .catalog {
       height: auto;

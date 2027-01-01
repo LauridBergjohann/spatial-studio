@@ -15,7 +15,7 @@
     lang,
     rows,
     current,
-    tab,
+    block = '',
     refresh,
     settings,
     remember,
@@ -25,7 +25,7 @@
     lang: Locale;
     rows: Fields[];
     current: Fields;
-    tab: number;
+    block?: string;
     settings?: Fields;
     refresh: () => void;
     remember: () => void;
@@ -40,7 +40,6 @@
       lang
     );
   const model = $derived(d.domain === 'model');
-  const yes = (v: string) => v.trim().length > 0;
 </script>
 
 {#snippet image(x: Fields, label: string)}
@@ -76,9 +75,18 @@
       </a>{/each}
   </div>
   <Inventory kit={current.id} {lang} refresh={reload} />
-{:else if !model || tab === 0}
+{:else if !model || !block}
   <Field obj={d} field="title" label={model ? 'Modellname' : 'Name'} {lang} />
   {#if model}
+    <div class="pair">
+      <Field obj={d} field="subtitle" label="Untertitel" optional {lang} /><Field
+        obj={d}
+        field="eyebrow"
+        label="Eyebrow"
+        optional
+        {lang}
+      />
+    </div>
     <Field obj={d} field="description" label="Beschreibung" rows={4} {lang} />
     <div class="pair">
       <label>
@@ -121,6 +129,61 @@
       {lang}
       {remember}
     />
+    <h2>Zuordnung und 3D-Modell</h2>
+    <Choose {rows} family="designer" obj={d} field="designerId" label="Entwurf von" {lang} {refresh} />
+    <Choose {rows} family="series" obj={d} field="seriesId" label="Serie" {lang} {refresh} optional />
+    <small>
+      Gemeinsame Angaben gelten für alle zugeordneten Modelle. Technische Credits werden über den Bausatz
+      übernommen.
+    </small>
+    <Choose
+      {rows}
+      family="kit"
+      obj={d}
+      field="kitId"
+      label="Geprüfter Bausatz"
+      {lang}
+      {refresh}
+      after={() => {
+        delete d.annotations;
+      }}
+    />
+    <small>
+      Geometrie, Baufolge, Seiten und Teileliste sind als Fassung verbunden. Zum Austauschen den Bausatz
+      öffnen.
+    </small>
+
+    <details>
+      <summary>Galerie · {d.media.length} Bilder</summary>
+      <Entries
+        obj={d}
+        {lang}
+        {remember}
+        field="media"
+        label="Galeriebild"
+        kind="gallery"
+        create={() => ({ ...fresh(), ...img(), kind: 'image', fit: 'contain', label: trans() })}
+      >
+        {#snippet children(r)}
+          <Field obj={r} field="label" label="Bezeichnung" {lang} />{@render image(r, 'Galeriebild')}
+          <Attachment
+            shared
+            obj={r}
+            field="thumbnail"
+            optional
+            label="Vorschaubild"
+            profile="image"
+            {lang}
+            {remember}
+          />
+          <label>
+            Bildformat<select bind:value={r.fit}>
+              <option value="contain">Einpassen</option><option value="cover">Ausfüllen</option>
+            </select>
+          </label>
+        {/snippet}
+      </Entries>
+    </details>
     <h2>Adresse</h2>
     <Choose
       {rows}
@@ -189,7 +252,7 @@
       {#snippet children(r)}<label>Namensnennung<input bind:value={r.name} /></label>{/snippet}
     </Entries>
   {/if}
-{:else if tab === 1}
+{:else if block === 'description'}
   <Field obj={d.story} field="headline" label="Überschrift" {lang} />
   <Entries
     obj={d.story}
@@ -227,34 +290,7 @@
       />
       {@render image(r.image, 'Artikelbild')}{/snippet}
   </Entries>
-  <Entries
-    obj={d}
-    {lang}
-    {remember}
-    field="media"
-    label="Galeriebild"
-    kind="gallery"
-    create={() => ({ ...fresh(), ...img(), kind: 'image', fit: 'contain', label: trans() })}
-  >
-    {#snippet children(r)}
-      <Field obj={r} field="label" label="Bezeichnung" {lang} />{@render image(r, 'Galeriebild')}
-      <Attachment
-        shared
-        obj={r}
-        field="thumbnail"
-        optional
-        label="Vorschaubild"
-        profile="image"
-        {lang}
-        {remember}
-      />
-      <label>
-        Bildformat<select bind:value={r.fit}>
-          <option value="contain">Einpassen</option><option value="cover">Ausfüllen</option>
-        </select>
-      </label>
-    {/snippet}
-  </Entries>
+{:else if block === 'included'}
   <h2>Enthaltene Elemente</h2>
   {@render image(d.story.included.image, 'Übersichtsbild')}
   <Entries
@@ -278,38 +314,21 @@
       <label>Menge · optional<input type="number" min="1" bind:value={r.quantity} /></label>
     {/snippet}
   </Entries>
-{:else if tab === 2}
-  <Choose {rows} family="designer" obj={d} field="designerId" label="Entwurf von" {lang} {refresh} />
-  <Choose {rows} family="series" obj={d} field="seriesId" label="Serie" {lang} {refresh} optional />
+{:else if block === 'assembly-instructions' || block === 'parts-list'}
   <small>
-    Gemeinsame Angaben gelten für alle zugeordneten Modelle. Technische Credits werden über den Bausatz
-    übernommen.
-  </small>
-{:else if tab === 3}
-  <Choose
-    {rows}
-    family="kit"
-    obj={d}
-    field="kitId"
-    label="Geprüfter Bausatz"
-    {lang}
-    {refresh}
-    after={() => {
-      delete d.annotations;
-    }}
-  />
-  <small>
-    Geometrie, Baufolge, Seiten und Teileliste sind als Fassung verbunden. Zum Austauschen den Bausatz
-    öffnen.
+    Der zugeordnete Bausatz liefert die Daten. Unter „Allgemeine Informationen“ kannst du ihn wechseln.
   </small>
   <fieldset>
     <legend>Öffentliche Downloads</legend>
-    {#each ['pdf', 'csv', 'xml'] as k}<label class="inline">
+    {#each block === 'assembly-instructions' ? ['pdf'] : ['csv', 'xml'] as k}<label class="inline">
         <input type="checkbox" bind:checked={d.downloads[k]} />{k.toUpperCase()} freigeben
       </label>{/each}
   </fieldset>
-  {#if d.kitId}{#key d.kitId}<Inventory kit={d.kitId} {lang} model={d} {refresh} />{/key}{/if}
-{:else if tab === 4}
+
+  {#if block === 'parts-list'}
+    {#if d.kitId}{#key d.kitId}<Inventory kit={d.kitId} {lang} model={d} {refresh} />{/key}{/if}
+  {:else}<p>{title(d.kitId) || 'Bausatz auswählen'}</p>{/if}
+{:else if block === 'related'}
   <Entries
     obj={d}
     {lang}
@@ -387,19 +406,6 @@
       {/if}
     {/snippet}
   </Entries>
-{:else}
-  <h2>{d.title[lang]}</h2>
-  <p>{d.description[lang]}</p>
-  <p>{title(d.designerId)} · {title(d.kitId)}</p>
-  {#each ['de', 'en'] as l}<p>
-      {l.toUpperCase()} · {yes(d.title[l]) && yes(d.description[l]) && yes(d.story.headline[l])
-        ? 'Grundtexte vorhanden'
-        : 'Grundtexte ergänzen'}
-    </p>{/each}
-  <small>
-    Speichern und anschließend die Website-Vorschau oder den Freigabevergleich öffnen. Beide verwenden
-    die ausgewählten Fassungen.
-  </small>
 {/if}
 
 <style>

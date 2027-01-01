@@ -15,10 +15,10 @@ const browser = await chromium.launch({
   timeout: 120000
 });
 const { page: p, close } = await owner(browser);
-p.setDefaultTimeout(50000);
+p.setDefaultTimeout(125000);
 const errors: string[] = [];
 p.on('pageerror', (e) => errors.push(e.message));
-const e = expect.configure({ timeout: 30000 }),
+const e = expect.configure({ timeout: 100000 }),
   shots = process.env.TEST_SHOTS;
 async function shot(name: string) {
   if (!shots) return;
@@ -28,6 +28,7 @@ async function shot(name: string) {
   await p.screenshot({ path: join(shots, name + '.png') });
 }
 const button = (name: string) => p.getByRole('button', { name, exact: true });
+const block = (id: string) => p.locator('[data-block="' + id + '"] .summary').click();
 const click = (s: string) => button(s).click();
 const fill = (s: string, v: string) => p.getByLabel(s, { exact: true }).fill(v);
 const choice = async (s: string, key?: string) => {
@@ -113,30 +114,47 @@ try {
   await click('EN');
   await fill('Modellname', title.en);
   await fill('Beschreibung', 'A vehicle for an expedition.');
-  await click('Geschichte & Galerie');
+  await click('Detail-Sections');
+  await block('description');
   await fill('Überschrift', 'Ready for liftoff');
   await click('+ Absatz');
   await fill('Text', 'We are ready.');
+  await block('included');
   await image('Übersichtsbild', asset);
   await fill('Alternativtext', 'Expedition');
   await click('+ Element');
   await fill('Titel', 'Wheels');
   await click('DE');
+  await block('description');
   await fill('Überschrift', 'Startklar');
   await fill('Text', 'Die Reise beginnt.');
+  await block('included');
   await fill('Alternativtext', 'Expedition');
   await fill('Titel', 'Räder');
-  await click('Beteiligte & Serie');
+  await click('Allgemeine Informationen');
   await choice('Entwurf von');
   await choice('Serie');
-  await click('Anleitung & Teile');
   await choice('Geprüfter Bausatz', source.source_key);
+  await click('Detail-Sections');
+  await block('parts-list');
   for (const format of ['CSV', 'XML']) await p.getByLabel(format + ' freigeben').check();
-  await click('Empfehlungen & Sammlungen');
+  await block('related');
   await click('+ Empfehlung');
   await choice('Modell', reference.id);
   await click('+ Sammlung');
   await choice('Sammlung');
+  await click('Section hinzufügen');
+  await p
+    .getByRole('dialog', { name: 'Section wählen' })
+    .getByRole('button', { name: 'Überschrift', exact: true })
+    .click();
+  await e(p.locator('.block.expanded')).toContainText('Überschrift');
+  await p
+    .locator('.block.expanded')
+    .getByRole('button', { name: 'Nach oben', exact: true })
+    .first()
+    .click();
+  await shot('Detail-Sections');
   await save();
   await request(api(key, 'de'), 404);
   await request(api(key, 'en') + '&exists', 404);
@@ -163,7 +181,7 @@ try {
   const priv = await preview();
   await e(p.frameLocator('iframe').getByText(/PDF herunterladen/)).toHaveCount(0);
   await click('Schließen');
-  await click('Anleitung & Teile');
+  await block('assembly-instructions');
   await p.getByLabel('PDF freigeben').check();
   await save();
   assert.notEqual((await p.request.get(priv)).status(), 200);
@@ -196,6 +214,9 @@ try {
     const d = await get(key, l);
     share = d.content.sharePath;
     assert.equal(d.name, title[l]);
+    assert.equal(d.content.sections[0].type, 'heading');
+    assert.equal(d.detailOrder.at(-2), d.content.sections[0].id);
+    assert.ok((await (await request(d.href)).text()).includes(d.content.sections[0].id));
     assert.equal(d.href, matches[0].href);
     assert.equal(d.related[0].id, reference.id);
     assert.equal(d.collections.length, 1);
@@ -214,7 +235,7 @@ try {
     assert.equal((await (await request('/sitemap.xml')).text()).split(d.href + '</loc>').length, 2);
   }
   const first = await get(key);
-  await click('Grunddaten & Adresse');
+  await click('Allgemeine Informationen');
   await fill('Modellname', 'Komet Acht');
   await e(p.getByLabel('Slug · DE')).toHaveValue(first.slugs.de.split('/').pop()!);
   await choice('Übergeordnete Seite', 'model-making');

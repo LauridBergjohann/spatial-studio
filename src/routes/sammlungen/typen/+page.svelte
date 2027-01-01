@@ -1,6 +1,25 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { beforeNavigate, replaceState } from '$app/navigation';
+  import { beforeNavigate } from '$app/navigation';
+  import { reflect } from '#lib/selection.js';
+  import Field from '#lib/Field.svelte';
+  import DetailSections from '#lib/DetailSections.svelte';
+  import { type Asset } from '#lib/content.js';
+  let active = $state(''),
+    sections = $state(false),
+    uploading = $state(false),
+    assets = $state<Asset[]>([]);
+  $effect(() => {
+    if (base)
+      reflect({
+        type: selected || 'new',
+        lang,
+        entries: editing ? undefined : '1',
+        record,
+        tab: editing ? undefined : sections ? 'details' : 'general',
+        section: !editing && sections ? active : undefined
+      });
+  });
   import Nav from '#lib/Nav.svelte';
   import ExtraFields from '#lib/ExtraFields.svelte';
   import { collection } from '#lib/collections.js';
@@ -52,24 +71,34 @@
     const result = entries ? await collection('?entries=' + id) : undefined;
     const contents = result?.rows ?? [];
     generation = result?.generation ?? '';
+    assets = result?.assets ?? [];
     types = list;
     rows = contents;
     selected = id;
     editing = !entries;
     record = key;
     pick(entries ? (original?.draft ?? blankEntry()) : (item?.draft ?? newType()));
-    replaceState(
-      '/sammlungen/typen' +
-        (id ? '?type=' + id + (entries ? '&entries=1' : '') + (key ? '&record=' + key : '') : ''),
-      {}
-    );
   }
   function go(id: string, entries = false, key = '') {
-    if (canLeave()) void run(() => show(id, entries, key));
+    if (canLeave())
+      void run(async () => {
+        await show(id, entries, key);
+        sections = false;
+        active = '';
+      });
   }
   onMount(() => {
     const q = new URLSearchParams(location.search);
-    void run(() => show(q.get('type') || 'model', q.has('entries'), q.get('record') ?? ''));
+    lang = q.get('lang') === 'en' ? 'en' : 'de';
+    sections = q.get('tab') === 'details';
+    active = q.get('section') ?? '';
+    void run(() =>
+      show(
+        q.get('type') === 'new' ? '' : q.get('type') || 'model',
+        q.has('entries'),
+        q.get('record') ?? ''
+      )
+    );
   });
   function save() {
     void run(async () => {
@@ -294,10 +323,33 @@
             {l.toUpperCase()}
           </button>{/each}
       </div>
-      <label>Titel · {lang.toUpperCase()}<input bind:value={data.title[lang]} maxlength="250" /></label>
-      <ExtraFields doc={data} fields={type.draft.fields} {lang} />
       <div class="row">
-        <button class="primary" disabled={!dirty} onclick={save}>Entwurf speichern</button>
+        <button aria-pressed={!sections} disabled={uploading} onclick={() => (sections = false)}>
+          Allgemeine Informationen
+        </button><button aria-pressed={sections} onclick={() => (sections = true)}>
+          Detail-Sections
+        </button>
+      </div>
+      {#if sections}
+        {#key record}<DetailSections
+            doc={data}
+            {assets}
+            {lang}
+            own={record}
+            bind:active
+            bind:uploading
+          />{/key}
+      {:else}
+        <label>
+          Titel · {lang.toUpperCase()}<input bind:value={data.title[lang]} maxlength="250" />
+        </label>
+        <Field obj={data} field="subtitle" label="Untertitel" optional {lang} />
+        <Field obj={data} field="eyebrow" label="Eyebrow" optional {lang} />
+        <Field obj={data} field="description" label="Kurzbeschreibung" optional {lang} rows={3} />
+        <ExtraFields doc={data} fields={type.draft.fields} {lang} />
+      {/if}
+      <div class="row">
+        <button class="primary" disabled={!dirty || uploading} onclick={save}>Entwurf speichern</button>
         {#if !original?.protected}<button disabled={!original && !dirty} onclick={discard}>
             Entwurf verwerfen
           </button>{/if}

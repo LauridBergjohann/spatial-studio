@@ -28,7 +28,15 @@ Unter **Einträge** kannst du eigene Sammlungseinträge mit allen sichtbaren Zus
 
 ## 3D statt Poster
 
-In **Sammlungen** steht im rechten Bereich unter dem Poster der 3D-Betrachter mit dem Namen der zugeordneten Datei. **Bausatz ansehen oder wechseln** öffnet die Zuordnung im Formular. **Räumliche Inhalte → Objekte** zeigt das gewählte Objekt einzeln. Von dort führen Schaltflächen zurück in die Szene oder zu seinen Platzierungen.
+Unter **Sammlungen → Allgemeine Informationen** stehen Basisangaben und typspezifische Felder. Bei Modellen findest du dort auch Poster, Galerie, Zuordnung des Bausatzes und den 3D-Betrachter mit dem Dateinamen. **Räumliche Inhalte → Objekte** zeigt das gewählte Objekt einzeln. Von dort führen Schaltflächen zurück in die Szene oder zu seinen Platzierungen.
+
+## Detailseite zusammenstellen
+
+Im zweiten Tab **Detail-Sections** wählst du mit **Section hinzufügen** einen Baustein aus dem Seiteneditor. Die Pfeile ändern die Reihenfolge. Eine Kopie erhält neue Anker. Das Layout lässt sich pro Abschnitt einstellen. Die URL übernimmt Sprache, Tab und geöffneten Abschnitt. Sie enthält keine ungespeicherten Texte.
+
+Modelle behalten ihre bisherige Reihenfolge, bis ein eigener Aufbau gespeichert wird. Die Modellbausteine lassen sich jeweils einmal verwenden. Beim Entfernen bleiben ihre Angaben im Entwurf und lassen sich wieder einblenden. Die Quellenangaben bleiben am Ende sichtbar. Die Testwebsite kombiniert Modellbausteine und Seitenabschnitte gemäß `content.model.detailOrder`. Die IDs der freien Abschnitte verweisen auf `content.sections`. Ohne eigene Reihenfolge gilt die bisherige Darstellung. Für eigene Sammlungstypen gilt die Reihenfolge des Arrays `sections`.
+
+Die interaktive Probe `node tests/detail-ui.ts` benötigt die getrennte Probeninstallation und die Website-Testkopie. Sie prüft auch Speichern, neues Laden, Freigabe und Rücksprung.
 
 Drehen, Zoomen, Zentrieren und der Wechsel zwischen verfügbaren Geometrien dienen nur der Ansicht. Der Betrachter verwendet die private Datei und ein neutrales Arbeitslicht. Er benötigt WebGL. Die Bearbeitung verändert weder Kamera noch Platzierung durch das Betrachten.
 
