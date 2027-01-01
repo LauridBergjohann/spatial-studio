@@ -1,3 +1,4 @@
+import { details } from '../detail.ts';
 import { definition, title, validValues } from '../collection-types.ts';
 import type { Fields, Locale } from '../content.ts';
 import { type Item, requireValue, uuid } from './records.ts';
@@ -21,6 +22,7 @@ export function collectionOutput(item: Item, locale: Locale) {
     version: item.version,
     locale,
     title: titles[locale],
+    ...details(d, locale),
     typeId: uuid.parse(d.typeId),
     typeName: name,
     typeVersion: d.typeVersion,

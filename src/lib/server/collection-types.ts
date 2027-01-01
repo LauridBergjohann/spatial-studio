@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import { checkDetails } from '../detail.ts';
+import { sectionAssets } from './structure.ts';
 import { type Fields } from '../content.ts';
 import { definition, modelPreset, title, validValues } from '../collection-types.ts';
 import { type Client, type Item, change, identity, requireValue, uuid } from './records.ts';
 
-import { state, prepare, activate } from './publication.ts';
+import { state, prepare, activate, reindex } from './publication.ts';
 import { releaseSchema } from './collection-output.ts';
 const model = { id: 'model', version: 0, draft: modelPreset() };
 export async function preset(c: Client) {
@@ -36,7 +38,14 @@ export async function records(c: Client, id: string) {
       [uuid.parse(id)]
     )
   ).rows;
-  return { rows, generation };
+  return {
+    rows,
+    generation,
+    assets: await sectionAssets(
+      c,
+      rows.map((r) => r.draft.sections)
+    )
+  };
 }
 export function checkValues(fields: Fields[], old: Fields = {}, next: Fields = {}) {
   requireValue(validValues(fields, next), 'Zusatzfelder prüfen.');
@@ -145,7 +154,13 @@ export async function configure(c: Client, q: Fields) {
   const name = title.parse(q.draft.title);
   requireValue(name.de.trim() || name.en.trim(), 'Titel ergänzen');
   checkValues(type.draft.fields, prior?.draft.attributes, q.draft.attributes);
-  const data = {
+  const additions: Fields = {};
+  for (const key of ['subtitle', 'eyebrow', 'description', 'sections']) {
+    if (q.draft[key] !== undefined) additions[key] = q.draft[key];
+  }
+  checkDetails(additions);
+  const data: Fields = {
+    ...additions,
     typeId: type.id,
     delivery: releaseSchema(type.draft),
     typeVersion: type.version,
@@ -155,5 +170,6 @@ export async function configure(c: Client, q: Fields) {
   const row = prior
     ? await change(c, prior, data)
     : await identity(c, 'object', randomUUID(), data, 1, 2, 'collection-entry');
+  if (data.sections || prior?.draft.sections) await reindex(c, row);
   return { id: row.id, version: row.version };
 }

@@ -125,18 +125,20 @@ export async function outline(c: Client, p: URLSearchParams) {
       [id]
     )
   ).rows;
-  const assets = (
+  return { ...item, incoming, paths, assets: await sectionAssets(c, item?.draft) };
+}
+export async function sectionAssets(c: Client, draft: unknown) {
+  return (
     await c.query(
       `SELECT a.id,a.name,a.width,a.height,a.mime,i.draft->'meta'->'alt' AS defaults FROM file_access a JOIN content_items i ON i.id=a.media_id
  WHERE a.allowed AND a.id=ANY($1)`,
       [
-        [...JSON.stringify(item?.draft ?? {}).matchAll(/\/private\/([a-f0-9-]{36})/g)]
+        [...JSON.stringify(draft ?? {}).matchAll(/\/private\/([a-f0-9-]{36})/g)]
           .filter((m) => mediaPattern.test(m[0]))
           .map((m) => m[1])
       ]
     )
   ).rows;
-  return { ...item, incoming, paths, assets };
 }
 const version = z.int().positive();
 const pick = z.strictObject({ id: uuid, version, remove: z.boolean().optional() });

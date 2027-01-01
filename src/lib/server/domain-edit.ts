@@ -1,4 +1,5 @@
 import { checkValues, configure, preset, records, typeList } from './collection-types.ts';
+import { checkDetails } from '../detail.ts';
 import { geometry } from './geometry.ts';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -7,7 +8,7 @@ import { labels, newModel, type Family } from '../domain.ts';
 import { type Client, type Item, change, requireValue, uuid } from './records.ts';
 import { state, reindex } from './publication.ts';
 import { register } from './domain-store.ts';
-import { outline } from './structure.ts';
+import { outline, sectionAssets } from './structure.ts';
 import { slugFor } from '../routes.ts';
 import { table } from './replacement.ts';
 export async function catalogue(c: Client, q: URLSearchParams) {
@@ -35,7 +36,12 @@ export async function catalogue(c: Client, q: URLSearchParams) {
         [id, active.release_id]
       )
     ).rows;
-    return { ...detail, uses, settings: detail.draft.domain === 'model' ? await preset(c) : undefined };
+    return {
+      ...detail,
+      uses,
+      assets: await sectionAssets(c, detail.draft.sections),
+      settings: detail.draft.domain === 'model' ? await preset(c) : undefined
+    };
   }
   const result = (await outline(c, new URLSearchParams())) as Fields;
   const domains = (
@@ -63,7 +69,7 @@ export async function catalogue(c: Client, q: URLSearchParams) {
 }
 const editable: Record<string, string> = {
   model:
-    'title description position seoTitle seoDescription navigationTitle slugMode indexable sitemap searchable age rank kitId poster media designerId seriesId related collections story downloads query annotations',
+    'title subtitle eyebrow description sections detailOrder position seoTitle seoDescription navigationTitle slugMode indexable sitemap searchable age rank kitId poster media designerId seriesId related collections story downloads query annotations',
   designer: 'title',
   series: 'title',
   reference: 'title url src alt',
@@ -207,6 +213,7 @@ export async function writeDomain(c: Client, q: Fields) {
     'Titel prüfen'
   );
   if (family === 'model') {
+    checkDetails(d);
     const settings = await preset(c);
     if (q.draft.attributes !== undefined) {
       requireValue(settings.version === q.settingsVersion, 'Versionskonflikt · Felder neu laden');

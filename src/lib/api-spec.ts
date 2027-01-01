@@ -157,16 +157,23 @@ const schemas = {
     },
     ['id', 'name', 'kind', 'value']
   ),
-  Entry: obj({
-    id: uuid,
-    typeId: uuid,
-    typeName: string,
-    typeVersion: number,
-    title: string,
-    version: number,
-    locale,
-    fields: list(ref('Field'))
-  }),
+  Entry: obj(
+    {
+      id: uuid,
+      typeId: uuid,
+      typeName: string,
+      typeVersion: number,
+      title: string,
+      version: number,
+      locale,
+      subtitle: string,
+      eyebrow: string,
+      description: string,
+      sections: list({ type: 'object' }),
+      fields: list(ref('Field'))
+    },
+    ['id', 'typeId', 'typeName', 'typeVersion', 'title', 'version', 'locale', 'fields']
+  ),
   Collections: obj({ ...meta, collections: list(obj({ id: uuid, name: string, count: number })) }),
   Entries: obj({ ...meta, entries: list(ref('Entry')) }),
   EntryResult: obj({ ...meta, entry: ref('Entry') }),

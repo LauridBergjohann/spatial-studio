@@ -1,3 +1,5 @@
+import { activeBlock, details } from '../detail.ts';
+import { searchBody } from './search-body.ts';
 import { recommendations } from '../slots.ts';
 import { selectModels } from '../model-query.ts';
 import { localize, mediaPattern, type Fields, type Locale } from '../content.ts';
@@ -63,7 +65,8 @@ export function domainEdges(
         : { issue: 'Datei fehlt, gesperrt oder falsch zugeordnet' })
     });
   }
-  visit(d, '');
+  const { sections, ...base } = d;
+  visit(base, '');
   return { edges, files: [] as Usage[], resolved: localize(d, l) };
 }
 
@@ -148,6 +151,9 @@ export function composeModels(outputs: Projection[], assets: Map<string, AssetRo
         ...(v.small ? { small: asset(o, v.small, path + '/small', 'photo') } : {})
       };
     };
+    if (d.detailOrder) m.detailOrder = d.detailOrder;
+    Object.assign(m, details(d, l));
+    const show = (k: string) => activeBlock(d, k);
     m.media = localize(d.media, l).map((v: Fields, i: number) => ({
       id: v.id,
       kind: 'image',
@@ -157,26 +163,30 @@ export function composeModels(outputs: Projection[], assets: Map<string, AssetRo
       ...(v.thumbnail ? { thumbnail: asset(o, v.thumbnail, '/media/' + i + '/thumbnail', 'photo') } : {})
     }));
     m.editorial = {
-      headline: story.headline,
-      paragraphs: story.paragraphs.map((r: Fields) => r.text),
-      ...(story.panorama ? { panorama: image(story.panorama, '/story/panorama') } : {}),
-      articles: story.articles.map((r: Fields, i: number) => ({
+      headline: show('description') ? story.headline : '',
+      paragraphs: show('description') ? story.paragraphs.map((r: Fields) => r.text) : [],
+      ...(show('description') && story.panorama
+        ? { panorama: image(story.panorama, '/story/panorama') }
+        : {}),
+      articles: (show('description') ? story.articles : []).map((r: Fields, i: number) => ({
         id: r.id,
         text: r.text,
         headline: r.headline,
         image: image(r.image, '/story/articles/' + i + '/image')
       })),
-      included: {
-        image: image(story.included.image, '/story/included/image'),
-        items: story.included.items.map(({ _key, ...r }: Fields) => r)
-      }
+      included: show('included')
+        ? {
+            image: image(story.included.image, '/story/included/image'),
+            items: story.included.items.map(({ _key, ...r }: Fields) => r)
+          }
+        : null
     };
-    m.related = recommendations(d, source, o.item.id, l).map((r: Fields) => ({
+    m.related = (show('related') ? recommendations(d, source, o.item.id, l) : []).map((r: Fields) => ({
       ...cards.get(r.id),
       base: byId.get(r.id)!.payload.model.base
     }));
     const seen = new Set<string>();
-    m.collections = d.collections.map((u: Fields, i: number) => {
+    m.collections = (show('related') ? d.collections : []).map((u: Fields, i: number) => {
       const g = doc(u.id);
       requireValue(!seen.has(u.id), 'Sammlung doppelt');
       seen.add(u.id);
@@ -203,12 +213,16 @@ export function composeModels(outputs: Projection[], assets: Map<string, AssetRo
     });
     const bound = (role: string) => asset(o, k.files[role], '/kit/' + role, role);
     m.downloads = Object.fromEntries(
-      ['pdf', 'csv', 'xml'].filter((role) => d.downloads[role]).map((role) => [role, bound(role)])
+      ['pdf', 'csv', 'xml']
+        .filter(
+          (role) => d.downloads[role] && show(role === 'pdf' ? 'assembly-instructions' : 'parts-list')
+        )
+        .map((role) => [role, bound(role)])
     );
     m.guide = {
       title: k.documentTitle,
       count: k.pageCount,
-      pages: k.pages.map((v: Fields, i: number) => ({
+      pages: (show('assembly-instructions') ? k.pages : []).map((v: Fields, i: number) => ({
         number: v.number,
         width: v.width,
         height: v.height,
@@ -228,7 +242,10 @@ export function composeModels(outputs: Projection[], assets: Map<string, AssetRo
       m.editorial.headline,
       ...m.editorial.paragraphs,
       ...m.editorial.articles.flatMap((r: Fields) => [r.headline, r.text]),
-      ...m.editorial.included.items.map((r: Fields) => r.title)
+      ...(m.editorial.included?.items ?? []).map((r: Fields) => r.title),
+      m.subtitle,
+      m.eyebrow,
+      p.sections ? searchBody(p.sections) : ''
     ]
       .filter(Boolean)
       .join(' ');

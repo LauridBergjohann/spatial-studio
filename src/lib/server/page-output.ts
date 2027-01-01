@@ -6,6 +6,12 @@ import { href, type Paths } from '../routes.ts';
 import { requireValue, type Item } from './records.ts';
 import { delivery, type Usage, type AssetRow } from './posts.ts';
 
+export function detailSections(doc: Fields, l: Locale, assets: Map<string, AssetRow>, files: Usage[]) {
+  const sections = resolveSections(doc.sections, l, true, true);
+  const issue = validatePage({ title: doc.title, sections })[0];
+  requireValue(!issue, l + ' · ' + issue?.path.join('.') + ' · ' + issue?.code);
+  return delivery(sections, 'section[]', '/sections', assets, files);
+}
 export function pageOutput(
   item: Item,
   doc: Fields,
@@ -48,6 +54,8 @@ export function pageOutput(
     indexable: doc.indexable !== false,
     breadcrumbs: doc.position.home ? [] : [...breadcrumbs, { label: doc.title }]
   };
+  if (doc.domain === 'model' && doc.sections?.length)
+    payload.sections = detailSections(doc, l, assets, visible);
   if (!standard) return { payload };
   requireValue(doc.sections.length > 0, name + 'Abschnitt fehlt');
   for (const key of ['pageTitle', 'bodySpacing', 'bodyLayout'])

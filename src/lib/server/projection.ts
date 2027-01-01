@@ -30,7 +30,7 @@ import {
   type Position
 } from '../routes.ts';
 import { menuOutput, validateMenu } from './menu.ts';
-import { pageOutput } from './page-output.ts';
+import { pageOutput, detailSections } from './page-output.ts';
 import {
   isPage,
   original,
@@ -44,6 +44,7 @@ import {
 import { postOutput, type AssetRow, type Usage } from './posts.ts';
 
 import { checkSpatial, spatialEdges, composeSpatial } from './spatial.ts';
+import { checkDetails } from '../detail.ts';
 import { collectionOutput } from './collection-output.ts';
 export type Projection = {
   item: Item;
@@ -97,6 +98,7 @@ export function addresses(items: Item[], prior: Address[], history: Address[] = 
       if (d.kind === 'menu' && d.draft.area) validateMenu(d.draft);
       if (d.kind === 'menu' && d.draft.global) verify(d.draft);
       if (d.draft.spatial) checkSpatial(d);
+      if (d.draft.domain === 'model' || d.origin === 'collection-entry') checkDetails(d.draft);
       if (d.draft.domain) checkDomain(d);
       const result =
         d.draft.spatial ||
@@ -171,10 +173,8 @@ export function inspect(
   assets: Map<string, AssetRow>,
   targets: Map<string, Map<string, Fields>>
 ) {
-  if (item.origin === 'collection-entry')
-    return { edges: [] as Edge[], files: [] as Usage[], resolved: {} as Fields };
   if (item.draft.spatial) return spatialEdges(item, l, context, items, assets, targets);
-  if (item.draft.domain) return domainEdges(item, l, items, assets);
+
   const edges: Edge[] = [],
     files: Usage[] = [];
   const issue = (pointer: string, role: string, message: string) =>
@@ -401,6 +401,15 @@ export function inspect(
     }
     return result;
   }
+  // Reuse the page link and media resolver only for typed content. Custom
+  // attribute values (including strings resembling file paths) are never links.
+  if (item.draft.domain || item.origin === 'collection-entry') {
+    const domain = item.draft.domain
+      ? domainEdges(item, l, items, assets)
+      : { edges: [], resolved: {} as Fields };
+    const sections = walk(localize(item.draft.sections ?? [], l), '/sections');
+    return { edges: [...domain.edges, ...edges], files, resolved: { ...domain.resolved, sections } };
+  }
   const localized = localize(item.draft, l);
   // The blog validator still expects both language maps. Only rewrite nested links.
   if (item.draft.pageSpec) delete localized.basis;
@@ -526,9 +535,20 @@ export function project(
       for (const f of child.files) files.push({ ...f, pointer: edge.pointer + f.pointer });
     }
     let row: Projection;
-    if (item.origin === 'collection-entry')
-      row = { item, locale: l, files: [], payload: collectionOutput(item, l) };
-    else if (item.draft.spatial)
+    if (item.origin === 'collection-entry') {
+      const visible: Usage[] = [];
+      const payload: Fields = collectionOutput(item, l);
+      if (resolved.sections.length) {
+        mediaControls(resolved.sections, mediaLabels, l);
+        const doc = withDefaults(
+          resolved,
+          l,
+          (file) => byId.get(assets.get(file)?.media_id ?? '')?.item.draft.meta?.alt?.[l]
+        );
+        payload.sections = detailSections({ ...doc, title: payload.title }, l, assets, visible);
+      }
+      row = { item, locale: l, files: visible, payload };
+    } else if (item.draft.spatial)
       row = { item, locale: l, files: [], payload: { kind: item.draft.spatial, key: item.draft.key } };
     else if (item.draft.domain && item.draft.domain !== 'model') {
       row = {

@@ -24,9 +24,23 @@ try {
   const values = ['example', trans('Licht', 'Light'), 0, 'B', false, 'PRIVATE'];
   const entry = {
     title: trans('Szene', 'Scene'),
+    subtitle: trans('Beispiel', 'Example'),
+    eyebrow: trans('Test', 'Trial'),
+    description: trans('Text', 'Copy'),
+    sections: [
+      {
+        type: 'heading',
+        id: 'intro',
+        title: trans('Start', 'Start'),
+        headline: trans('Überblick', 'Overview')
+      }
+    ],
     attributes: Object.fromEntries(fields.map((f, i) => [f.id, values[i]]))
   };
   const base = { action: 'entry', version: 0, draft: entry, typeId: type.id, typeVersion: type.version };
+  await assert.rejects(
+    write({ ...base, draft: { ...entry, sections: [...entry.sections, ...entry.sections] } })
+  );
   const first = await write(base);
   const second = await write(base);
   assert.equal((await read('de', type.id)).status, 404);
@@ -48,6 +62,12 @@ try {
   const a = await (await read('de', type.id, first.id)).json();
   assert.equal(a.entry.version, active.version);
   assert.equal(a.entry.title, 'Szene');
+  assert.equal(a.entry.subtitle, 'Beispiel');
+  assert.equal(a.entry.sections[0].headline, 'Überblick');
+  assert.equal(
+    (await (await read('en', type.id, first.id)).json()).entry.sections[0].headline,
+    'Overview'
+  );
   assert.deepEqual(
     a.entry.fields.map((f: Fields) => f.value),
     ['example', 'Licht', 0, 'B', false]

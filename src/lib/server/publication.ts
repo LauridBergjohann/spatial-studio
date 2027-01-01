@@ -275,7 +275,7 @@ export async function prepare(c: Client, selection: Selection[], options: Option
   const explicit = new Set(selection.map((s) => s.id));
   // A concrete file reference is an explicit choice of that immutable version.
   for (const d of [...chosen.values()]) {
-    if (d.kind === 'media' || d.origin === 'collection-entry') continue;
+    if (d.kind === 'media') continue;
     const fileIds = new Set<string>();
     function visit(value: unknown, field = '') {
       if (typeof value === 'string') {
@@ -296,9 +296,11 @@ export async function prepare(c: Client, selection: Selection[], options: Option
       }
     }
     visit(
-      d.kind === 'post'
-        ? { image: d.draft.image, coverVideo: d.draft.coverVideo, sections: d.draft.sections }
-        : d.draft
+      d.origin === 'collection-entry'
+        ? d.draft.sections
+        : d.kind === 'post'
+          ? { image: d.draft.image, coverVideo: d.draft.coverVideo, sections: d.draft.sections }
+          : d.draft
     );
     for (const fileId of fileIds) {
       const a = assets.get(fileId);
@@ -317,7 +319,7 @@ export async function prepare(c: Client, selection: Selection[], options: Option
         a &&
         (!chosen.has(a.media_id) ||
           (explicit.has(d.id) &&
-            ((!d.draft.domain && !d.draft.spatial) ||
+            ((!d.draft.domain && !d.draft.spatial && d.origin !== 'collection-entry') ||
               (items
                 .find((x) => x.id === a.media_id)
                 ?.draft.variants?.some((v: Fields) => v.source === fileId) &&

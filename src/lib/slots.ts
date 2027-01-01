@@ -1,4 +1,5 @@
 import type { Fields } from './content.ts';
+import { activeBlock } from './detail.ts';
 import { selectModels } from './model-query.ts';
 export function recommendations(d: Fields, pool: Fields[], id: string, lang: 'de' | 'en') {
   return d.query ? selectModels(pool, lang, d.query, { ...d, id }, d.related ?? []) : (d.related ?? []);
@@ -30,15 +31,15 @@ export function generatedAnchors(
 ): string[] {
   if (template === 'model' && d?.domain === 'model')
     return [
-      'description',
-      'included',
-      'assembly-instructions',
-      'parts-list',
+      ...['description', 'included', 'assembly-instructions', 'parts-list', 'related'].filter((k) =>
+        activeBlock(d, k)
+      ),
       'credits',
-      'related',
-      ...(d.story?.articles?.length ? ['features'] : []),
-      ...(hasRecommendations(d, pool, id) ? ['more-designs'] : []),
-      ...(d.collections ?? []).map((_: unknown, i: number) => 'collection-' + (i + 1))
+      ...(activeBlock(d, 'description') && d.story?.articles?.length ? ['features'] : []),
+      ...(activeBlock(d, 'related') && hasRecommendations(d, pool, id) ? ['more-designs'] : []),
+      ...(activeBlock(d, 'related') ? (d.collections ?? []) : []).map(
+        (_: unknown, i: number) => 'collection-' + (i + 1)
+      )
     ];
   return key === 'brick-design' && template === 'standard' ? ['page-heading', 'brick-builds'] : [];
 }

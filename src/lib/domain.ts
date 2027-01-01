@@ -63,107 +63,118 @@ export const querySchema = z
   })
   .refine((q) => q.name !== 'series' || q.seriesId, 'Serie fehlt');
 export type Query = z.infer<typeof querySchema>;
-export const domainSchema = z.discriminatedUnion('domain', [
-  z.strictObject({ ...base, domain: z.literal('designer') }),
-  z.strictObject({ ...base, domain: z.literal('series') }),
-  z.strictObject({
-    ...base,
-    domain: z.literal('credits'),
-    names: rows(z.strictObject({ _key: key, name: text })).min(1)
-  }),
-  z.strictObject({
-    ...base,
-    domain: z.literal('reference'),
-    code: text,
-    src: photo,
-    alt: pair,
-    url: z.url({ protocol: /^https?$/ }).refine((u) => !new URL(u).username && !new URL(u).password)
-  }),
-  z.strictObject({
-    ...base,
-    domain: z.literal('collection'),
-    introduction: pair,
-    cardSize: z.enum(['m', 's']),
-    refs: manual
-  }),
-  z.strictObject({
-    ...base,
-    domain: z.literal('kit'),
-    source: text,
-    base: z.record(z.string(), z.unknown()),
-    assemblyView: z.record(z.string(), z.unknown()),
-    scene: z.record(z.string(), z.unknown()),
-    creditsId: uuid,
-    docKey: text,
-    documentTitle: text,
-    pageCount: z.number().int().positive(),
-    pages: rows(
-      z.strictObject({
-        _key: key,
-        number: z.number().int().positive(),
-        width: z.number().int().positive(),
-        height: z.number().int().positive(),
-        src: photo
-      })
-    )
-      .min(1)
-      .max(24),
-    files: z.strictObject({
-      low: file,
-      high: file,
-      scene: file,
-      targets: file,
-      inspection: file,
-      runtime: file,
-      pdf: file,
-      csv: file,
-      xml: file
+export const domainSchema = z
+  .discriminatedUnion('domain', [
+    z.strictObject({ ...base, domain: z.literal('designer') }),
+    z.strictObject({ ...base, domain: z.literal('series') }),
+    z.strictObject({
+      ...base,
+      domain: z.literal('credits'),
+      names: rows(z.strictObject({ _key: key, name: text })).min(1)
     }),
-    parts: z.number().int().positive(),
-    steps: z.number().int().positive(),
-    positions: z.number().int().positive()
-  }),
-  z.looseObject({
-    ...base,
-    domain: z.literal('model'),
-    template: z.literal('model'),
-    pageSpec: z.literal(1),
-    description: pair,
-    rank: z.number().int().nonnegative(),
-    age: z.number().int().positive().max(120),
-    kitId: uuid,
-    designerId: uuid,
-    seriesId: uuid.optional(),
-    poster: photo,
-    story,
-    downloads: z.strictObject({ pdf: z.boolean(), csv: z.boolean(), xml: z.boolean() }),
-    media: rows(
-      z.strictObject({
-        _key: key,
-        id: text,
-        kind: z.literal('image'),
-        src: photo,
-        thumbnail: photo.optional(),
-        small: photo.optional(),
-        fit: z.enum(['contain', 'cover']),
-        label: pair,
-        alt: pair
-      })
-    ),
-    related: manual,
-    query: querySchema.optional(),
-    collections: rows(
-      z.strictObject({
-        _key: key,
-        id: uuid,
-        refs: manual.optional(),
-        title: pair.optional(),
-        introduction: pair.optional()
-      })
-    ),
-    annotations: rows(z.strictObject({ _key: key, id: text, label: optionalPair })).optional()
-  })
-]);
+    z.strictObject({
+      ...base,
+      domain: z.literal('reference'),
+      code: text,
+      src: photo,
+      alt: pair,
+      url: z.url({ protocol: /^https?$/ }).refine((u) => !new URL(u).username && !new URL(u).password)
+    }),
+    z.strictObject({
+      ...base,
+      domain: z.literal('collection'),
+      introduction: pair,
+      cardSize: z.enum(['m', 's']),
+      refs: manual
+    }),
+    z.strictObject({
+      ...base,
+      domain: z.literal('kit'),
+      source: text,
+      base: z.record(z.string(), z.unknown()),
+      assemblyView: z.record(z.string(), z.unknown()),
+      scene: z.record(z.string(), z.unknown()),
+      creditsId: uuid,
+      docKey: text,
+      documentTitle: text,
+      pageCount: z.number().int().positive(),
+      pages: rows(
+        z.strictObject({
+          _key: key,
+          number: z.number().int().positive(),
+          width: z.number().int().positive(),
+          height: z.number().int().positive(),
+          src: photo
+        })
+      )
+        .min(1)
+        .max(24),
+      files: z.strictObject({
+        low: file,
+        high: file,
+        scene: file,
+        targets: file,
+        inspection: file,
+        runtime: file,
+        pdf: file,
+        csv: file,
+        xml: file
+      }),
+      parts: z.number().int().positive(),
+      steps: z.number().int().positive(),
+      positions: z.number().int().positive()
+    }),
+    z.looseObject({
+      ...base,
+      domain: z.literal('model'),
+      template: z.literal('model'),
+      pageSpec: z.literal(1),
+      description: pair,
+      rank: z.number().int().nonnegative(),
+      age: z.number().int().positive().max(120),
+      kitId: uuid,
+      designerId: uuid,
+      seriesId: uuid.optional(),
+      poster: photo,
+      story: z.record(z.string(), z.unknown()),
+      downloads: z.strictObject({ pdf: z.boolean(), csv: z.boolean(), xml: z.boolean() }),
+      media: rows(
+        z.strictObject({
+          _key: key,
+          id: text,
+          kind: z.literal('image'),
+          src: photo,
+          thumbnail: photo.optional(),
+          small: photo.optional(),
+          fit: z.enum(['contain', 'cover']),
+          label: pair,
+          alt: pair
+        })
+      ),
+      related: manual,
+      query: querySchema.optional(),
+      collections: rows(
+        z.strictObject({
+          _key: key,
+          id: uuid,
+          refs: manual.optional(),
+          title: pair.optional(),
+          introduction: pair.optional()
+        })
+      ),
+      annotations: rows(z.strictObject({ _key: key, id: text, label: optionalPair })).optional()
+    })
+  ])
+  .superRefine((entry, ctx) => {
+    if (entry.domain !== 'model') return;
+    const order = (entry as Fields).detailOrder as string[] | undefined;
+    const result = story.safeParse((entry as Fields).story);
+    if (!result.success)
+      for (const issue of result.error.issues) {
+        if (!order || order.includes(issue.path[0] === 'included' ? 'included' : 'description'))
+          ctx.addIssue({ code: 'custom', path: ['story', ...issue.path], message: issue.message });
+      }
+  });
 export type Domain = z.infer<typeof domainSchema>;
 export const row = (id: string) => ({ _key: crypto.randomUUID(), id });
 export function keys<T extends Fields>(a: T[]) {
