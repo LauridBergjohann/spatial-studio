@@ -5,6 +5,7 @@
   import { onMount } from 'svelte';
   import { operations, requestPath } from '#lib/api-spec.js';
 
+  import { siteParts, shellParts } from '#lib/site-query.js';
   import Copy from '@lucide/svelte/icons/copy';
   import Play from '@lucide/svelte/icons/play';
   import Download from '@lucide/svelte/icons/download';
@@ -40,13 +41,49 @@
   });
   const endpoint = $derived(origin + (path || '/api/v1' + op.route));
   const curl = $derived('curl -H "Authorization: Bearer $DELIVERY_KEY" "' + endpoint + '"');
+  const detail = $derived(!!(values.path || values.model));
+  const parts = $derived(values.include ? values.include.split(',') : []);
+  const available = $derived(
+    Object.entries(siteParts).filter(([id]) =>
+      detail ? !['pages', 'models'].includes(id) : !['content', 'companion'].includes(id)
+    )
+  );
+  const pages = $derived(data.pages.filter((p) => p.locale === values.locale));
+  let bytes = $state(0),
+    sectionIds = $state<string[]>([]),
+    version = $state('');
+  const basePart = $derived(detail ? 'content' : 'pages');
+  function choose(parts: string[]) {
+    if (!parts.includes('content')) values.section = '';
+    change('include', parts.join(','));
+  }
+  function followUp() {
+    const keep = parts.filter((k) => !shellParts.some((s) => s === k));
+    values.shellVersion = version;
+    choose(keep.length ? keep : [basePart]);
+    void run();
+  }
+  function models() {
+    select('site');
+    values.include = 'models';
+    void run();
+  }
+  type Block = { id: string; type: string; blocks?: { sections: Block[] }[] };
+  function suggestions(rows: Block[]): string[] {
+    return rows.flatMap((row) => [
+      row.id,
+      ...(row.type === 'grid' ? (row.blocks?.flatMap((block) => suggestions(block.sections)) ?? []) : [])
+    ]);
+  }
   function reset() {
+    version = '';
     result = '';
     message = '';
     status = 0;
   }
   function select(id: string, p?: URLSearchParams) {
     reset();
+    sectionIds = [];
     current = operations.some((o) => o.id === id) ? id : 'collections';
     const locale = p?.get('locale') === 'en' ? 'en' : p ? 'de' : values.locale;
     const typeId = p?.get('typeId') || values.typeId || types[0]?.typeId || '';
@@ -65,6 +102,21 @@
   function change(key: string, v: string) {
     reset();
     values[key] = v;
+    if (current === 'site') {
+      if (['path', 'model', 'locale'].includes(key)) {
+        sectionIds = [];
+        values.section = '';
+        if (key === 'locale') values.shellVersion = '';
+        if ((key === 'path' || key === 'model') && v) {
+          values[key === 'path' ? 'model' : 'path'] = '';
+          values.view = '';
+        }
+        values.include = parts.filter((k) => available.some(([id]) => id === k)).join(',');
+      }
+      if (key === 'view' && v) values.shellVersion = '';
+      if (key === 'section' && v && !parts.includes('content'))
+        values.include = ['content', ...parts].join(',');
+    }
     if (key === 'locale') {
       values.slug = data.posts.find((x) => x.locale === v)?.slug ?? '';
       if (['de', 'en'].includes(values.namespace)) values.namespace = v;
@@ -84,7 +136,14 @@
       });
       time = Math.round(performance.now() - t);
       status = r.status;
-      result = JSON.stringify(await r.json(), null, 2);
+      const response = await r.json();
+      bytes = new TextEncoder().encode(JSON.stringify(response)).length;
+      if (current === 'site' && r.ok) {
+        version = response.shellVersion ?? '';
+        if (!values.section && response.content?.sections)
+          sectionIds = suggestions(response.content.sections);
+      }
+      result = JSON.stringify(response, null, 2);
     } catch {
       message = 'Verbindung oder Studio-Sitzung prüfen.';
     } finally {
@@ -152,7 +211,7 @@
         <h2>{op.name}</h2>
         <p>{op.help}</p>
         <div class="params">
-          {#each op.inputs as f}
+          {#each op.inputs.filter((f) => f.name !== 'include' && (current !== 'site' || !((f.name === 'view' && detail) || (f.name === 'section' && !detail) || (f.name === 'shellVersion' && values.view)))) as f}
             <label>
               {f.label}{f.optional ? ' · optional' : ''}
               {#if f.options}
@@ -174,17 +233,101 @@
                 <input
                   value={values[f.name] ?? ''}
                   placeholder={f.example ?? ''}
-                  list={f.name === 'slug' ? 'slugs' : undefined}
+                  list={f.name === 'slug'
+                    ? 'slugs'
+                    : current === 'site' && ['model', 'path', 'section'].includes(f.name)
+                      ? 'site-' + f.name
+                      : undefined}
                   oninput={(e) => change(f.name, e.currentTarget.value)}
                 />
               {/if}
             </label>
           {/each}
+          {#if current === 'site'}
+            <datalist id="site-path">
+              {#each pages as p}<option value={p.path || '/'}>{p.title}</option>{/each}
+            </datalist>
+            <datalist id="site-model">
+              {#each pages.filter((p) => p.model) as p}<option value={p.id}>{p.title}</option>{/each}
+            </datalist>
+            <datalist id="site-section">
+              {#each sectionIds as id}<option value={id}></option>{/each}
+            </datalist>
+          {/if}
           <datalist id="slugs">
             {#each data.posts.filter((p) => p.locale === values.locale) as post}<option value={post.slug}
               ></option>{/each}
           </datalist>
         </div>
+        {#if current === 'site'}
+          <fieldset>
+            <legend>Antwort auswählen <code>include</code></legend>
+            <div class="presets">
+              <button
+                type="button"
+                aria-pressed={!parts.length && !values.section && !values.shellVersion}
+                onclick={() => {
+                  values.shellVersion = '';
+                  choose([]);
+                }}
+              >
+                Vollständig
+              </button>
+              <button
+                type="button"
+                aria-pressed={parts.length === 1 &&
+                  parts[0] === basePart &&
+                  !values.shellVersion &&
+                  !values.section}
+                onclick={() => {
+                  values.shellVersion = '';
+                  choose([basePart]);
+                }}
+              >
+                {detail ? 'Nur Inhalt' : 'Nur Seiten'}
+              </button>
+              {#if !values.view}
+                <button
+                  type="button"
+                  aria-pressed={parts.length === 4 &&
+                    parts.includes(basePart) &&
+                    shellParts.every((k) => parts.includes(k)) &&
+                    !values.shellVersion}
+                  onclick={() => {
+                    values.shellVersion = '';
+                    choose([basePart, ...shellParts]);
+                  }}
+                >
+                  Mit Website-Daten
+                </button>
+              {/if}
+            </div>
+            <div class="choices">
+              {#each available as [key, title]}
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={parts.includes(key)}
+                    onchange={(e) =>
+                      choose(e.currentTarget.checked ? [...parts, key] : parts.filter((k) => k !== key))}
+                  />
+                  {title} <code>{key}</code>
+                </label>
+              {/each}
+            </div>
+            {#if values.view}<small>
+                Discovery ergänzt Suchtexte und liefert eine reduzierte Textauswahl.
+              </small>
+            {:else}
+              <small>
+                „Mit Website-Daten“ liefert eine Version für globale Texte, Navigation und Fußzeile.
+                Teste danach die nächste Abfrage mit dieser Version.
+              </small>
+            {/if}
+          </fieldset>
+        {:else if current === 'collections'}
+          <button type="button" class="link" onclick={models}>Veröffentlichte Modelle anzeigen →</button>
+        {/if}
         {#if current === 'collections' && !types.length}<a class="link" href="/sammlungen/typen">
             Noch keine Einträge veröffentlicht. Zu den Sammlungstypen →
           </a>{/if}
@@ -220,7 +363,10 @@
           {#if status}<span class={{ failure: status >= 400 }}>
               {status}
               {status === 200 ? 'OK' : ''}
-            </span><small>{time} ms · JSON</small>{/if}
+            </span><small>{time} ms · {bytes.toLocaleString('de-DE')} Byte JSON</small>{/if}
+          {#if version}<button class="link" disabled={busy} onclick={followUp}>
+              Mit Version abfragen
+            </button>{/if}
           <div class="formats" role="group" aria-label="Antwortansicht">
             <button aria-pressed={!tree} onclick={() => (tree = false)}>Raw JSON</button>
             <button aria-pressed={tree} onclick={() => (tree = true)}>JSON-Baum</button>
@@ -332,6 +478,69 @@
     grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
     gap: 12px;
     margin: 19px 0;
+  }
+  fieldset {
+    min-width: 0;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    margin: 0 0 16px;
+    padding: 14px;
+  }
+  legend {
+    font-weight: 700;
+    padding: 0 6px;
+  }
+  .presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+  .presets button {
+    font-size: 13px;
+    padding: 6px 10px;
+  }
+  .presets button[aria-pressed='true'] {
+    background: var(--pale);
+    color: #006762;
+    border-color: #9ddcd5;
+  }
+  .choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(255px, 100%), 1fr));
+    gap: 10px 24px;
+    margin-bottom: 12px;
+  }
+  .choices label {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr) max-content;
+    align-items: center;
+    font-size: 13px;
+    font-weight: 550;
+    gap: 8px;
+    cursor: pointer;
+  }
+  .choices input {
+    margin: 0;
+    accent-color: var(--teal);
+    height: 16px;
+    width: 16px;
+  }
+  fieldset code {
+    color: var(--muted);
+    font: 12px monospace;
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+  .choices code {
+    margin-left: auto;
+  }
+  .params label {
+    justify-content: flex-end;
+    min-width: 0;
+  }
+  .params input {
+    width: 100%;
   }
   .request {
     background: var(--soft);

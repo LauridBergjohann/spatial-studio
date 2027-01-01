@@ -1,4 +1,4 @@
-# Content Delivery API für eigene Sammlungen
+# Content Delivery API für Seiten und Sammlungen
 
 ## Veröffentlichen
 
@@ -21,7 +21,7 @@ Die eigenen Typen erzeugen keine Seiten, Suchtreffer oder Feed-Einträge auf ein
 
 **Raw JSON** und **JSON-Baum** zeigen dieselbe Antwort. Im Baum öffnest du Objekte und Listen mit einem Klick oder über die Tastatur. **JSON kopieren** übernimmt immer die vollständige Antwort. Der Link merkt sich auch die gewählte Ansicht.
 
-Für die heutige Seitenabfrage unter `/site` im Baum **content** und darunter **sections** öffnen. Das Einklappen verändert die übertragene Datenmenge nicht.
+Für eine Seitenabfrage unter `/site` im Baum **content** und darunter **sections** öffnen. Das Einklappen verändert die übertragene Datenmenge nicht.
 
 Die Spezifikation steht nach der Anmeldung unter [OpenAPI 3.1](http://127.0.0.1:5181/developer/openapi.json) zum Lesen und Herunterladen bereit. Für API-Clients gibt es dieselbe Beschreibung mit Bearer-Authentifizierung unter `/api/v1/openapi.json`. Der Serverpfad in der Spezifikation ist relativ zum Studio-Host.
 
@@ -32,10 +32,40 @@ Die Spezifikation steht nach der Anmeldung unter [OpenAPI 3.1](http://127.0.0.1:
 | `/collections/{typeId}/{entryId}` | `locale` liefert genau den Eintrag dieses Typs |
 | `/posts` | `locale` und optional `view=search` für Suchtexte |
 | `/posts/{slug}` | `locale` und der vollständige Pfad inklusive `blog/`, optional `view=page` |
-| `/site` | `locale` und optional `path` oder `model`, alternativ `view=discovery` für die Übersicht |
+| `/site` | `locale` und optional `path` oder `model`, `include`, `section` und `shellVersion` für gezielte Abrufe, alternativ `view=discovery` für die Übersicht |
 | `/resolve` | `locale`, `namespace` und `path` für Seiten oder Kurzlinks |
 
 `locale` ist jeweils `de` oder `en`. Bei `/site` bedeutet ein fehlender Pfad Übersicht, ein leerer Pfad Startseite. In der Oberfläche steht `/` für den leeren Pfad. Die Sammlung liefert zu jedem Feld `id`, `name`, `kind` und `value`. Auswahlfelder enthalten zusätzlich `choices`. Die ID des Eintrags und die ID des Typs sind UUIDv7. Ungültige Parameter ergeben 400, ein ungültiger Schlüssel 401 und fehlende oder zurückgenommene Einträge 404.
+
+### Nur benötigte Seiteninhalte abrufen
+
+Unter **Developer → Seiten und Modelle** den Seitenpfad wählen. **Nur Inhalt** aktiviert `include=content`. Die Kontrollkästchen stellen weitere Teile zusammen. **Abfragen** zeigt auch die unkomprimierte Größe der kompakten JSON-Antwort in UTF-8. Die Baumansicht sortiert die Antwort nicht um. **Vollständig** setzt die Auswahl und die gespeicherte Version zurück.
+
+| Ziel | GET unter `/api/v1/site?locale=de` ergänzen |
+| --- | --- |
+| Startseite mit Website-Daten | `&path=&include=content,globals,navigation,footer` |
+| Nur die Seite | `&path=beispiel&include=content` |
+| Nur einen Baustein dieser Seite laden | `&path=beispiel&section=intro` |
+| Navigation und Fußzeile | `&include=navigation,footer` |
+| Seitenverzeichnis inklusive Suchtexten | `&view=discovery&include=pages` |
+| Integrierter Modellkatalog | `&include=models` |
+| Einzelnes Modell mit veröffentlichten Details | `&model=beispiel&include=content` |
+
+`beispiel` und `intro` durch einen veröffentlichten Pfad bzw. die ID aus `content.sections` ersetzen. Die Auswahl einer Section liefert `content` mit ID, Sprache, Slug und genau einem Eintrag in `sections`. Die Suche berücksichtigt auch Abschnitte in Grids. Bei Bedarf weitere Teile explizit mit `include=content,...` anfordern. Für die ganze Seite genügt eine Anfrage für alle Sections zusammen.
+
+`include` akzeptiert eine kommaseparierte Auswahl. `content` und die gegebenenfalls vorhandene Begleitseite `companion` gehören zu Einzelabrufen per `path` oder `model`. `pages` und `models` gehören zur Übersicht ohne Pfad und Modell. `globals`, `navigation`, `footer` und Blogvorschauen unter `posts` sind in beiden Fällen verfügbar. `models` enthält die veröffentlichten Seiten mit der Vorlage `model`. Zum einzelnen Modell führt seine `id`. Die integrierten Hilfsdaten wie Bausätze und Quellen sind keine eigenständigen API-Sammlungen. Redaktionelle Felder bleiben privat.
+
+Ohne `include`, `section` und `shellVersion` bleibt die bisherige Antwort erhalten. `version` und `generation` beschreiben den API-Stand und die Freigabe. `modelVersion` begleitet Seiten- und Modellinhalte. Unbekannte oder doppelte Auswahlwerte, falsche Kombinationen und ungültige Versionen ergeben 400, fehlende Seiten, Modelle oder Sections 404. Die Auswahl gilt für veröffentlichte Inhalte. Die Vorschau mit Einmalticket verwendet weiterhin den vollständigen Abruf.
+
+### Website-Daten bei Seitenwechseln wiederverwenden
+
+1. **Mit Website-Daten** wählen und abfragen. Die vollständige Gruppe `globals,navigation,footer` zusammen mit ihrer `shellVersion` pro Studio und Sprache auf dem Server zwischenspeichern.
+2. **Mit Version abfragen** simuliert die Folgeanfrage. Den bisherigen Wert als `shellVersion` zusammen mit `include=content` senden. Wenn sich die Gruppe seitdem nicht geändert hat, fehlen ihre drei Felder in der Antwort. Die zu genau dieser Anfrage gehörende gespeicherte Gruppe weiterverwenden.
+3. Bei einer Änderung liefert dieselbe Antwort alle drei Felder und die neue Version. Alle zusammen ersetzen. Entwürfe beeinflussen die Version nicht. Auch nach einer Rücknahme prüft der nächste Seitenabruf den tatsächlich aktiven Inhalt. Ist der Speicher leer, wieder bei Schritt 1 beginnen.
+
+Ohne explizites `include` wählt `shellVersion` den Inhalt bzw. das Seitenverzeichnis. Bei gleichem Wert hat die Versionsprüfung Vorrang vor der Anforderung einzelner Website-Daten. `view=discovery` liefert eine verkürzte Textauswahl und lässt sich daher nicht mit der gespeicherten Version kombinieren. Die Vorschau und Suchausgaben verwenden keinen gemeinsamen Zwischenspeicher.
+
+Die Tests `tests/site-selection.ts` und `tests/site-selection-ui.ts` benötigen eine separate Probeninstallation mit Modellkatalog, redaktioneller Startseite und Testwebsite. Sie prüfen auch eine echte Freigabe mit Rücknahme sowie den hellen Editor bei dunkler Systemeinstellung.
 
 ### Serverseitiger Abruf
 

@@ -1,7 +1,9 @@
+import { siteParts, siteSelection, versionPattern, sectionPattern } from './site-query.ts';
 // Both the interactive form and the OpenAPI paths use this one operation table.
 export type Input = {
   name: string;
   label: string;
+  description?: string;
   path?: boolean;
   optional?: boolean;
   options?: string[];
@@ -33,7 +35,7 @@ export const operations: Operation[] = [
     name: 'Sammlungstypen',
     route: '/collections',
     response: 'Collections',
-    help: 'Alle eigenen Typen mit freigegebenen Einträgen und deren Anzahl.',
+    help: 'Diese Übersicht enthält nur eigene Sammlungstypen mit veröffentlichten Einträgen. Der integrierte Modellkatalog gehört zu „Seiten und Modelle“.',
     inputs: [language]
   },
   {
@@ -82,12 +84,34 @@ export const operations: Operation[] = [
     name: 'Seiten und Modelle',
     route: '/site',
     response: 'Site',
-    help: 'Ohne Pfad wird die Übersicht geladen. Für die Startseite / eingeben. Entweder Pfad oder Modellkennung angeben. discovery ergänzt die Suchtexte der Übersicht.',
+    help: 'Ohne Pfad erhältst du die Übersicht. Für eine Seite gib den Pfad ein, für die Startseite / oder für ein einzelnes Modell seine Kennung. Mit include wählst du die gewünschten Inhalte.',
     inputs: [
       language,
       { name: 'path', label: 'Seitenpfad', optional: true, example: '/' },
       { name: 'model', label: 'Modellkennung', optional: true },
-      view('discovery')
+      view('discovery'),
+      {
+        name: 'include',
+        label: 'Inhalte',
+        optional: true,
+        description:
+          'Kommagetrennte Auswahl. Ohne Pfad oder Modell sind pages und models verfügbar, beim Einzelabruf content und companion. globals, navigation, footer und posts sind überall möglich. Ohne Auswahl gilt der volle Umfang.'
+      },
+      {
+        name: 'section',
+        label: 'Section-ID',
+        optional: true,
+        example: 'intro',
+        description:
+          'Ein Abschnitt in content.sections anhand seiner ID. Erfordert path oder model. Ohne include wird nur content ausgewählt.'
+      },
+      {
+        name: 'shellVersion',
+        label: 'Website-Version',
+        optional: true,
+        description:
+          'Version von globals, navigation und footer. Für den ersten Abruf alle drei Felder einschließen. Bei gleicher Version entfallen sie, bei einer Änderung erhältst du alle drei. Ohne include wird content bzw. pages gewählt. Nicht mit discovery kombinieren.'
+      }
     ]
   },
   {
@@ -129,6 +153,7 @@ export function requestPath(id: string, values: Record<string, string>) {
       route = route.replace('{' + f.name + '}', value);
     } else query.set(f.name, f.name === 'path' && value === '/' ? '' : value);
   }
+  if (id === 'site') siteSelection(query);
   return '/api/v1' + route + '?' + query.toString();
 }
 const string = { type: 'string' },
@@ -196,11 +221,18 @@ const schemas = {
     {
       version: number,
       generation: string,
+      shellVersion: {
+        ...string,
+        pattern: versionPattern.source,
+        description: 'Version der gemeinsamen Website-Daten je Sprache'
+      },
+      models: list({ type: 'object' }),
+      companion: { type: 'object' },
       pages: list({ type: 'object' }),
       content: { type: ['object', 'null'] },
       posts: list(ref('Post')),
       modelVersion: number,
-      globals: { type: 'object' },
+      globals: { type: ['object', 'null'] },
       navigation: list({}),
       footer: list({})
     },
@@ -225,7 +257,7 @@ export const openapi = {
   openapi: '3.1.0',
   info: {
     title: 'Spatial Studio · Content Delivery API',
-    version: '1.0.0',
+    version: '1.1.0',
     description:
       'Lesezugriff auf den aktiven Stand. Den Bearer-Schlüssel ausschließlich im Serverprozess verwenden. Bei path= wird die Startseite geladen.'
   },
@@ -245,13 +277,24 @@ export const openapi = {
             name: f.name,
             in: f.path ? 'path' : 'query',
             required: !f.optional,
-            description: f.label,
+            description: f.description ?? f.label,
+            ...(f.name === 'include' ? { style: 'form', explode: false } : {}),
             ...(f.name === 'path' ? { allowEmptyValue: true } : {}),
-            schema: {
-              ...string,
-              ...(f.options ? { enum: f.options } : {}),
-              ...(f.uuid ? { format: 'uuid' } : {})
-            }
+            schema:
+              f.name === 'include'
+                ? {
+                    type: 'array',
+                    minItems: 1,
+                    uniqueItems: true,
+                    items: { ...string, enum: Object.keys(siteParts) }
+                  }
+                : {
+                    ...string,
+                    ...(f.name === 'shellVersion' ? { pattern: versionPattern.source } : {}),
+                    ...(f.name === 'section' ? { pattern: sectionPattern.source, maxLength: 500 } : {}),
+                    ...(f.options ? { enum: f.options } : {}),
+                    ...(f.uuid ? { format: 'uuid' } : {})
+                  }
           })),
           responses: {
             200: response('Ergebnis', o.response),
