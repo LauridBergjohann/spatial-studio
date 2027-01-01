@@ -29,7 +29,7 @@
   details,
   p {
     margin: 0;
-    color: #a5c2d6;
+    color: #526579;
     line-height: 1.75;
     white-space: normal;
     overflow-wrap: anywhere;
@@ -45,24 +45,24 @@
   }
   summary:hover,
   summary:focus-visible {
-    background: #234458;
+    background: var(--pale);
   }
   b {
-    color: #8ee7dd;
+    color: #006966;
     font-weight: 500;
   }
   summary span {
-    color: #afc3d3;
+    color: #526579;
     font-size: 12px;
   }
   p span {
-    color: #f7ce82;
+    color: #8a4618;
   }
   .string {
-    color: #f3f8fe;
+    color: #1d384d;
   }
   div {
-    border-left: 1px solid #416073;
+    border-left: 1px solid #cadae5;
     margin-left: 0.35em;
     padding-left: clamp(7px, 1vw, 18px);
   }

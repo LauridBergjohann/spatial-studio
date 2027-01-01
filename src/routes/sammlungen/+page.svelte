@@ -724,36 +724,4 @@
       flex-wrap: wrap;
     }
   }
-  @media (prefers-color-scheme: dark) {
-    .catalog {
-      background: #121c22;
-      --surface: #1c2933;
-      color: #e5eff5;
-      --line: #364957;
-      --soft: #273944;
-      --teal: #5cddd4;
-      --pale: #133f40;
-      --muted: #a9bdca;
-      color-scheme: dark;
-    }
-    .catalog
-      :global(
-        :is(
-          input,
-          textarea,
-          select,
-          dialog,
-          .inventory,
-          .entry-row,
-          button:not(.primary):not([aria-pressed='true'])
-        )
-      ) {
-      background-color: var(--surface);
-      color: inherit;
-      border-color: var(--line);
-    }
-    .catalog :global(.primary) {
-      background-color: #007f7c;
-    }
-  }
 </style>

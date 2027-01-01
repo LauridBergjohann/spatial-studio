@@ -404,8 +404,9 @@
     max-height: 58vh;
     overflow: auto;
     tab-size: 2;
-    background: #10293a;
-    color: #c9f4eb;
+    background: #f7fafc;
+    border-top: 1px solid var(--line);
+    color: #1d384d;
     font:
       13px/1.65 Consolas,
       monospace;

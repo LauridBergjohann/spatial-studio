@@ -2,6 +2,7 @@
   box-sizing: border-box;
 }
 :root {
+  color-scheme: only light;
   font:
     14px/1.5 'Plus Jakarta Sans Variable',
     sans-serif;
