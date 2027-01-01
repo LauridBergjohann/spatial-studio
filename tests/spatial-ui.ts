@@ -105,6 +105,55 @@ try {
   await e(bus).toHaveAttribute('aria-pressed', 'true');
   console.log('Mesh pick', at.x, at.y);
   await shot('Platzierung');
+  await e(p).toHaveURL(/placement=california/);
+  const centerX = rect.x + (rect.width * (1 + at.x)) / 2,
+    centerY = rect.y + (rect.height * (1 - at.y)) / 2;
+  const drag = async (name: string) => {
+    const fields = p.locator('.props input[type=number]');
+    const values = () =>
+      fields.evaluateAll((inputs) => inputs.map((el) => (el as HTMLInputElement).value).join(','));
+    const before = await values();
+    await click(name);
+    await e(b(name)).toHaveAttribute('aria-pressed', 'true');
+    await p.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        )
+    );
+    await shot(name);
+    let handle = false;
+    for (const dy of [0, 6, -6, 14, -14, 22, -22]) {
+      for (const dx of [18, 9, -9, 27, -18, 34, 2, 43]) {
+        const x = centerX + dx,
+          y = centerY + dy;
+        await p.mouse.move(x, y);
+        const axis = await canvas.getAttribute('data-axis');
+        if (!axis) continue;
+        await p.mouse.down();
+        await p.mouse.move(x + 12, y - 11, { steps: 3 });
+        await p.mouse.up();
+        if (before !== (await values())) {
+          handle = true;
+          break;
+        }
+      }
+      if (handle) break;
+    }
+    assert(handle, name + ' did not change placement');
+    await e(b('Speichern')).toBeEnabled();
+    await click('Rückgängig');
+    await e.poll(values).toBe(before);
+    await e(b('Speichern')).toBeDisabled();
+    console.log(name, 'changed numeric pose, undone in one step');
+  };
+  await drag('Verschieben');
+  await drag('Drehen');
+  await drag('Skalieren');
+  await p.reload({ waitUntil: 'domcontentloaded' });
+  await ready();
+  await e(bus).toHaveAttribute('aria-pressed', 'true');
+  await e(b('Skalieren')).toHaveAttribute('aria-pressed', 'true');
   await fill('Position X', old.position[0] - 0.042);
   await click('Hochformat');
   if (await b('Hochformat anpassen').count()) await click('Hochformat anpassen');

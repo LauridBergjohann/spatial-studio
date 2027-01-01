@@ -10,6 +10,10 @@ import {
   interpolateLens
 } from '@spatial-elements/core/stage/HeroJourney';
 import { heroJourneyTiming } from '@spatial-elements/core/catalog/transitionTiming';
+import {
+  TransformControls,
+  type TransformControlsMode
+} from 'three/addons/controls/TransformControls.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
   AmbientLight,
@@ -33,7 +37,8 @@ export function createView(
   canvas: HTMLCanvasElement,
   picked: (key: string) => void,
   status: (s: string) => void,
-  roomStatus: (s: string) => void = () => {}
+  roomStatus: (s: string) => void = () => {},
+  commit?: (key: string, patch: Fields) => void
 ) {
   const renderer = new WebGLRenderer({
     canvas,
@@ -45,6 +50,7 @@ export function createView(
   renderer.outputColorSpace = SRGBColorSpace;
   const scene = new Scene(),
     camera = new PerspectiveCamera(35, 1, 0.001, 1000),
+    gizmo = commit ? new TransformControls(camera, canvas) : undefined,
     controls = new OrbitControls(camera, canvas);
   scene.background = new Color('#dce5eb');
   const key = new DirectionalLight(0xfff4e3, 2.4);
@@ -102,11 +108,86 @@ export function createView(
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   controls.addEventListener('change', request);
+  // The gizmo gets pointerdown before OrbitControls. One drag creates one undo step.
+  let captured = false;
+  let start: { entry: Entry; y: number; scale: number; changed: boolean } | undefined;
+  function cancel() {
+    if (!start || !gizmo) return;
+    const { entry } = start;
+    start = undefined;
+    gizmo.pointerUp(null);
+    position(entry);
+    refresh();
+  }
+  function escape(e: KeyboardEvent) {
+    if (e.key === 'Escape') cancel();
+  }
+  if (gizmo) {
+    scene.add(gizmo.getHelper());
+    gizmo.setSize(0.8);
+    gizmo.addEventListener('change', request);
+    gizmo.addEventListener('dragging-changed', () => {
+      controls.enabled = !gizmo.dragging && !finish;
+    });
+    gizmo.addEventListener('axis-changed', () => {
+      canvas.dataset.axis = gizmo.axis ?? '';
+    });
+    gizmo.addEventListener('mouseDown', () => {
+      const entry = entries.get(selected);
+      if (entry) start = { entry, y: entry.root.position.y, scale: entry.root.scale.x, changed: false };
+    });
+    gizmo.addEventListener('objectChange', () => {
+      if (!start) return;
+      const root = start.entry.root;
+      start.changed = true;
+      // The spatial contract supports positive uniform scaling only.
+      if (gizmo.mode === 'scale') {
+        const i = gizmo.axis?.includes('X') ? 0 : gizmo.axis?.includes('Y') ? 1 : 2;
+        const s = root.scale.getComponent(i);
+        root.scale.setScalar(Number.isFinite(s) ? Math.min(1e5, Math.max(1e-5, s)) : start.scale);
+      }
+      box.box.setFromObject(root);
+      request();
+    });
+    gizmo.addEventListener('mouseUp', () => {
+      if (!start) return;
+      const { entry, y, changed } = start;
+      start = undefined;
+      const root = entry.root,
+        old = JSON.parse(entry.pose);
+      const field = gizmo.mode === 'scale' ? 'scale' : gizmo.mode === 'rotate' ? 'rotation' : 'position';
+      const next =
+        field === 'scale'
+          ? [root.scale.x]
+          : field === 'rotation'
+            ? [root.rotation.x, root.rotation.y, root.rotation.z]
+            : root.position.toArray();
+      // Resting models store the bottom height, not the rendered root's Y.
+      if (field === 'position' && old.restOnSurface) next[1] += old.position[1] - y;
+      const prior = field === 'scale' ? [old.scale ?? 1] : (old[field] ?? [0, 0, 0]);
+      if (
+        changed &&
+        next.every((n) => Number.isFinite(n) && Math.abs(n) <= 1e5) &&
+        next.some((n, i) => Math.abs(n - prior[i]) > 1e-10)
+      ) {
+        const clean = next.map((n, i) =>
+          Math.abs(n - prior[i]) < 1e-10 ? prior[i] : Number(n.toPrecision(10))
+        );
+        commit?.(selected, { [field]: field === 'scale' ? clean[0] : clean });
+      }
+      position(entry);
+      refresh();
+    });
+    canvas.addEventListener('pointercancel', cancel);
+    window.addEventListener('keydown', escape);
+    window.addEventListener('blur', cancel);
+  }
   const down = (e: PointerEvent) => {
+    captured = !!gizmo?.dragging;
     before = [e.clientX, e.clientY];
   };
   function hit(e: PointerEvent) {
-    if (finish || Math.hypot(e.clientX - before[0], e.clientY - before[1]) > 5) return;
+    if (captured || finish || Math.hypot(e.clientX - before[0], e.clientY - before[1]) > 5) return;
     const r = canvas.getBoundingClientRect(),
       ray = new Raycaster();
     ray.setFromCamera(
@@ -129,6 +210,11 @@ export function createView(
     if (dead) return;
     const current = entries.get(selected);
     box.visible = !!current?.remove;
+    if (gizmo) {
+      if (current?.remove && !finish) {
+        if (gizmo.object !== current.root) gizmo.attach(current.root);
+      } else if (gizmo.object) gizmo.detach();
+    }
     if (current?.remove) box.box.setFromObject(current.root);
     const values = [...entries.values()],
       errors = values.filter((x) => x.error);
@@ -221,8 +307,19 @@ export function createView(
     frame = requestAnimationFrame(tick);
     return true;
   }
-  function update(view: Fields, focus: string, vertical: boolean, live = false) {
+  function update(
+    view: Fields,
+    focus: string,
+    vertical: boolean,
+    live = false,
+    tool: TransformControlsMode = 'translate'
+  ) {
     finish?.();
+    cancel();
+    if (gizmo) {
+      if (focus !== selected || live) gizmo.detach();
+      if (gizmo.mode !== tool) gizmo.setMode(tool);
+    }
     const from = previous;
     previous = view;
     if (
@@ -367,6 +464,10 @@ export function createView(
       cancelAnimationFrame(draw);
       canvas.removeEventListener('pointerdown', down);
       canvas.removeEventListener('pointerup', hit);
+      canvas.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('keydown', escape);
+      window.removeEventListener('blur', cancel);
+      gizmo?.dispose();
       controls.dispose();
       for (const [id, e] of entries) drop(id, e);
       room.dispose();

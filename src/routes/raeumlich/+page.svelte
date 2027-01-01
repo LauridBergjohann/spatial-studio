@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { beforeNavigate } from '$app/navigation';
+  import { reflect } from '#lib/selection.js';
+  import type { TransformControlsMode } from 'three/addons/controls/TransformControls.js';
   import Nav from '#lib/Nav.svelte';
   import Review from '#lib/Review.svelte';
   import ModelView from '#lib/ModelView.svelte';
@@ -47,7 +49,8 @@
   let room = $state(true);
   let view = $state<SpaceView>(),
     log = $state<string[]>([]),
-    initial = true;
+    initial = $state(true),
+    tool = $state<TransformControlsMode>('translate');
   const scenes = $derived(
       docs
         .filter((x) => x.kind === 'scene')
@@ -139,7 +142,33 @@
     for (const x of JSON.parse(cursor)) find(x.id)!.draft = x.draft;
     reset();
   }
+  function transform(k: string, patch: Fields) {
+    if (!p || key !== k || live || busy || p.hidden || panel !== 'Platzierung') return;
+    remember();
+    if (device === 'portraitCamera') {
+      p.pose.portrait = { ...p.pose.portrait, ...patch };
+    } else Object.assign(p.pose, patch);
+  }
+  $effect(() => {
+    if (initial || !id) return;
+    reflect({
+      scene: id,
+      lang,
+      tab,
+      panel,
+      placement: p?.key,
+      object: panel === 'Objekt' ? object?.id : undefined,
+      resource: panel === 'Ressource' ? other : undefined,
+      device,
+      tool: p && panel === 'Platzierung' ? tool : undefined,
+      mode,
+      room: room ? undefined : 'off',
+      page: panel === 'Neue Szene' ? host : undefined,
+      live: live ? '1' : undefined
+    });
+  });
   function choose(k: string) {
+    if (k !== key) tool = 'translate';
     key = k;
     shared = '';
     panel = k ? 'Platzierung' : 'Szene';
@@ -204,7 +233,7 @@
     const model = initial && q.get('model');
     const selected = objects.find((x) => x.draft.modelId === model);
     const first =
-      scenes.find((x) => x.id === focus) ||
+      scenes.find((x) => x.id === (focus || (initial && q.get('scene')))) ||
       scenes.find(
         (x) => initial && (model ? x.draft.profile === 'models' : x.draft.pageId === q.get('page'))
       ) ||
@@ -223,6 +252,30 @@
       notice =
         'Für dieses Modell gibt es noch keine feste Platzierung. Nach Veröffentlichung den Vorschlag prüfen.';
       panel = 'Szene';
+    }
+    if (initial && first) {
+      lang = q.get('lang') === 'en' ? 'en' : 'de';
+      room = q.get('room') !== 'off';
+      const get = (k: string, allowed: string[], fallback: string) =>
+        allowed.includes(q.get(k) ?? '') ? q.get(k)! : fallback;
+      device = get('device', ['camera', 'portraitCamera', 'compactCamera'], device);
+      const place = first.draft.placements.find((v: Fields) => v.key === q.get('placement'));
+      if (place) choose(place.key);
+      const obj = objects.find((r) => r.id === q.get('object'));
+      const resource = resources.find((r) => r.id === q.get('resource'));
+      if (obj) {
+        shared = obj.id;
+        panel = 'Objekt';
+        tab = 'Objekte';
+      } else if (resource) {
+        other = resource.id;
+        panel = 'Ressource';
+        tab = 'Ressourcen';
+      } else panel = get('panel', ['Kamera', 'Übergänge', 'Neues Objekt', 'Neue Szene', 'Szene'], panel);
+      tab = get('tab', ['Szenen', 'Objekte', 'Ressourcen'], tab);
+      mode = get('mode', ['Gliederung', 'Vorschau', 'Eigenschaften'], mode);
+      tool = get('tool', ['translate', 'rotate', 'scale'], 'translate') as TransformControlsMode;
+      live = !obj && q.get('live') === '1';
     }
     initial = false;
   }
@@ -643,7 +696,10 @@
             scene={d}
             {docs}
             models={data.models}
-            focus={key}
+            focus={panel === 'Platzierung' && !busy ? key : ''}
+            {tool}
+            selectTool={(v) => (tool = v)}
+            {transform}
             {lang}
             {device}
             {pick}
@@ -913,11 +969,11 @@
         <SpaceTarget item={o} {pages} labels={title} change={remember} />
         {#if o.modelId}<a
             class="link"
-            href={'/sammlungen?id=' + o.modelId}
+            href={'/sammlungen?type=model&id=' + o.modelId + '&lang=' + lang}
             target="_blank"
             rel="noopener"
           >
-            Bausatz und Modell ↗
+            Sammlungseintrag öffnen ↗
           </a>
         {:else}
           {#each ['low', 'high', 'preview'] as role}

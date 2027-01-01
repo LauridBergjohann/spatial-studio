@@ -1,7 +1,19 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { Fields } from './content.ts';
+  import type { TransformControlsMode } from 'three/addons/controls/TransformControls.js';
+  import Move from '@lucide/svelte/icons/move';
+  import Rotate from '@lucide/svelte/icons/rotate-3d';
+  import Scale from '@lucide/svelte/icons/scaling';
+  const tools = [
+    ['translate', 'Verschieben', Move],
+    ['rotate', 'Drehen', Rotate],
+    ['scale', 'Skalieren', Scale]
+  ] as const;
   let {
+    tool,
+    selectTool,
+    transform,
     scene,
     room,
     docs,
@@ -12,6 +24,9 @@
     live,
     lang
   }: {
+    tool: TransformControlsMode;
+    selectTool: (v: TransformControlsMode) => void;
+    transform: (key: string, patch: Fields) => void;
     scene: Fields;
     room: boolean;
     docs: Fields[];
@@ -96,7 +111,8 @@
             canvas,
             pick,
             (s) => (status = s),
-            (s) => (atmosphere = s)
+            (s) => (atmosphere = s),
+            transform
           );
       })
       .catch(() => {
@@ -111,7 +127,7 @@
     void tick;
     if (!control) return;
     try {
-      control.update(prepared, live ? '' : focus, device === 'portraitCamera', live);
+      control.update(prepared, live ? '' : focus, device === 'portraitCamera', live, tool);
       error = '';
     } catch (e) {
       error = (e as Error).message;
@@ -131,13 +147,72 @@
   <span class={{ failed: error || status.includes('fehlgeschlagen') }} role="status">
     {error || status}
   </span>
+  {#if focus && !live && prepared.placements.some((item: Fields) => item.id === focus) && control && !error}
+    <div class="gizmo" role="group" aria-label="Platzierung bearbeiten">
+      {#each tools as [value, label, Icon]}
+        <button
+          type="button"
+          aria-label={label}
+          aria-pressed={tool === value}
+          title={label + (value === 'scale' ? ' · proportional' : '')}
+          onclick={() => selectTool(value)}
+        >
+          <Icon size={16} /><strong>{label}</strong>
+        </button>
+      {/each}
+    </div>
+  {/if}
   {#if atmosphere}<span class={['room', { failed: atmosphere.includes('unvollständig') }]}>
       {atmosphere}
     </span>{/if}
 </div>
 
 <style>
+  .gizmo {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    display: flex;
+    gap: 2px;
+    background: #fff;
+    padding: 3px;
+    border-radius: 10px;
+    box-shadow: 0 2px 8px #082f4833;
+  }
+  .gizmo button {
+    font-size: 12px;
+    min-height: 31px;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    padding: 6px 9px;
+    border: 0;
+    box-shadow: none;
+    background: white;
+    color: #1b3544;
+  }
+  .gizmo button:hover {
+    background: #e8f4f4;
+  }
+  .gizmo button[aria-pressed='true'] {
+    color: white;
+    background: #007f78;
+  }
+  @container (max-width:530px) {
+    .gizmo strong {
+      display: none;
+    }
+  }
+  @container (max-width:305px) {
+    .room {
+      top: auto;
+      bottom: 40px;
+      left: 10px;
+      right: auto;
+    }
+  }
   .view {
+    container-type: inline-size;
     width: 100%;
     aspect-ratio: 16/9;
     position: relative;
