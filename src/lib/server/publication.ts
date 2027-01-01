@@ -24,7 +24,13 @@ import type { Address } from '../routes.ts';
 
 const resolver = 'studio-blog/4';
 export type Selection = { id: string; version: number; remove?: boolean; revision?: string };
-export type Options = { history?: Address[]; initial?: boolean; key?: () => string; interrupt?: string };
+export type Options = {
+  collectionEntry?: string;
+  history?: Address[];
+  initial?: boolean;
+  key?: () => string;
+  interrupt?: string;
+};
 export const state = async (c: Client) =>
   (await c.query('SELECT generation,release_id FROM active_release JOIN activations USING(generation)'))
     .rows[0] ?? { generation: '0', release_id: null };
@@ -229,7 +235,8 @@ export async function prepare(c: Client, selection: Selection[], options: Option
     const d = items.find((x) => x.id === s.id);
     requireValue(d && d.version === s.version, 'Veralteter Entwurf ' + s.id);
     requireValue(
-      !['collection-type', 'collection-entry'].includes(d.origin),
+      d.origin !== 'collection-type' &&
+        (d.origin !== 'collection-entry' || options.collectionEntry === d.id),
       'Dieser Sammlungstyp ist nur für die Redaktion bestimmt.'
     );
     requireValue(!(d as Fields).archived_at || s.remove, 'Archivierte Seite zuerst wiederherstellen');
@@ -268,7 +275,7 @@ export async function prepare(c: Client, selection: Selection[], options: Option
   const explicit = new Set(selection.map((s) => s.id));
   // A concrete file reference is an explicit choice of that immutable version.
   for (const d of [...chosen.values()]) {
-    if (d.kind === 'media') continue;
+    if (d.kind === 'media' || d.origin === 'collection-entry') continue;
     const fileIds = new Set<string>();
     function visit(value: unknown, field = '') {
       if (typeof value === 'string') {

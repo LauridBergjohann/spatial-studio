@@ -4,8 +4,8 @@ import { type Fields } from '../content.ts';
 import { definition, modelPreset, title, validValues } from '../collection-types.ts';
 import { type Client, type Item, change, identity, requireValue, uuid } from './records.ts';
 
-// Editor-only definitions and standalone drafts. They do not claim page URLs,
-// take part in the Brick catalog or register a new public delivery contract.
+import { state, prepare, activate } from './publication.ts';
+import { releaseSchema } from './collection-output.ts';
 const model = { id: 'model', version: 0, draft: modelPreset() };
 export async function preset(c: Client) {
   return (
@@ -25,13 +25,18 @@ export async function typeList(c: Client) {
   return { types: [await preset(c), ...types] };
 }
 export async function records(c: Client, id: string) {
+  const { generation } = await state(c);
   const rows = (
     await c.query(
-      "SELECT id,version,draft FROM content_items WHERE origin='collection-entry' AND draft->>'typeId'=$1 ORDER BY draft#>>'{title,de}',id",
+      `SELECT d.id,d.version,d.draft-'delivery' draft,r.version live,r.snapshot->>'typeVersion' schema_version,
+     EXISTS(SELECT FROM core_revisions WHERE document_id=d.id) protected
+     FROM content_items d LEFT JOIN release_members m ON m.document_id=d.id AND m.release_id=(SELECT release_id FROM activations JOIN active_release USING(generation))
+     LEFT JOIN core_revisions r ON r.id=m.revision_id
+     WHERE d.origin='collection-entry' AND d.draft->>'typeId'=$1 ORDER BY d.draft#>>'{title,de}',d.id`,
       [uuid.parse(id)]
     )
   ).rows;
-  return { rows };
+  return { rows, generation };
 }
 export function checkValues(fields: Fields[], old: Fields = {}, next: Fields = {}) {
   requireValue(validValues(fields, next), 'Zusatzfelder prüfen.');
@@ -95,8 +100,41 @@ export async function configure(c: Client, q: Fields) {
     q.version === (prior?.version ?? 0) && (!q.id || prior?.draft.typeId === type.id),
     'Versionskonflikt · Eintrag neu laden'
   );
+  if (q.action === 'publishEntry' || q.action === 'withdrawEntry') {
+    requireValue(prior && q.confirm === true, 'Freigabe bestätigen');
+    const active = await state(c);
+    requireValue(active.generation === q.generation, 'Versionskonflikt · Veröffentlichung geändert');
+    const remove = q.action === 'withdrawEntry';
+    let item = prior;
+    if (remove) {
+      requireValue(
+        (
+          await c.query('SELECT FROM release_members WHERE release_id=$1 AND document_id=$2', [
+            active.release_id,
+            item.id
+          ])
+        ).rowCount,
+        'Keine aktive Veröffentlichung.'
+      );
+    } else {
+      // Pin the reviewed fields on this entry only. Later type edits must never
+      // expose values from a sibling, including after a rollback.
+      const schema = releaseSchema(type.draft);
+      if (!isDeepStrictEqual(schema, item.draft.delivery) || item.draft.typeVersion !== type.version)
+        item = await change(c, item, { ...item.draft, typeVersion: type.version, delivery: schema });
+    }
+    const candidate = await prepare(c, [{ id: item.id, version: item.version, remove }], {
+      collectionEntry: item.id
+    });
+    const generation = await activate(c, candidate);
+    return { id: item.id, version: item.version, generation };
+  }
   if (q.action === 'discardEntry') {
     requireValue(prior && q.confirm === true, 'Verwerfen bestätigen');
+    requireValue(
+      !(await c.query('SELECT FROM core_revisions WHERE document_id=$1', [prior.id])).rowCount,
+      'Frühere Veröffentlichungen bleiben geschützt.'
+    );
     await c.query("DELETE FROM content_items WHERE id=$1 AND origin='collection-entry' AND version=$2", [
       prior.id,
       prior.version
@@ -109,6 +147,7 @@ export async function configure(c: Client, q: Fields) {
   checkValues(type.draft.fields, prior?.draft.attributes, q.draft.attributes);
   const data = {
     typeId: type.id,
+    delivery: releaseSchema(type.draft),
     typeVersion: type.version,
     title: name,
     attributes: q.draft.attributes ?? {}

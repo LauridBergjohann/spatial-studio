@@ -10,7 +10,7 @@ createServer((req, res) => {
   const method = req.method ?? 'GET';
   if (
     !['GET', 'HEAD'].includes(method) &&
-    /^\/api\/v1\/(?:posts|resolve|site)(?:[/?]|$)/.test(req.url ?? '')
+    /^\/api\/v1\/(?:posts|resolve|site|collections|openapi\.json)(?:[/?]|$)/.test(req.url ?? '')
   ) {
     const denial = deliveryAccess(req.headers.authorization, method)!;
     res.writeHead(denial.status, {

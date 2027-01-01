@@ -44,6 +44,7 @@ import {
 import { postOutput, type AssetRow, type Usage } from './posts.ts';
 
 import { checkSpatial, spatialEdges, composeSpatial } from './spatial.ts';
+import { collectionOutput } from './collection-output.ts';
 export type Projection = {
   item: Item;
   locale: Locale;
@@ -99,7 +100,7 @@ export function addresses(items: Item[], prior: Address[], history: Address[] = 
       if (d.draft.domain) checkDomain(d);
       const result =
         d.draft.spatial ||
-        (d.kind === 'object' && d.draft.domain) ||
+        (d.kind === 'object' && (d.draft.domain || d.origin === 'collection-entry')) ||
         (d.kind === 'menu' && (d.draft.area || d.draft.global))
           ? { success: true, error: undefined }
           : formats[d.kind].safeParse(original(d));
@@ -170,6 +171,8 @@ export function inspect(
   assets: Map<string, AssetRow>,
   targets: Map<string, Map<string, Fields>>
 ) {
+  if (item.origin === 'collection-entry')
+    return { edges: [] as Edge[], files: [] as Usage[], resolved: {} as Fields };
   if (item.draft.spatial) return spatialEdges(item, l, context, items, assets, targets);
   if (item.draft.domain) return domainEdges(item, l, items, assets);
   const edges: Edge[] = [],
@@ -523,7 +526,9 @@ export function project(
       for (const f of child.files) files.push({ ...f, pointer: edge.pointer + f.pointer });
     }
     let row: Projection;
-    if (item.draft.spatial)
+    if (item.origin === 'collection-entry')
+      row = { item, locale: l, files: [], payload: collectionOutput(item, l) };
+    else if (item.draft.spatial)
       row = { item, locale: l, files: [], payload: { kind: item.draft.spatial, key: item.draft.key } };
     else if (item.draft.domain && item.draft.domain !== 'model') {
       row = {

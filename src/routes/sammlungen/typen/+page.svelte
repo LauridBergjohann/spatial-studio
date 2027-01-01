@@ -14,6 +14,8 @@
     base = $state(''),
     record = $state(''),
     lang = $state<Locale>('de');
+  let generation = $state(''),
+    releasing = $state(false);
   let busy = $state(false),
     error = $state(''),
     notice = $state('');
@@ -47,7 +49,9 @@
     const list = (await collection('?types')).types as Fields[];
     const item = list.find((t) => t.id === id);
     if (id && !item) throw Error('Sammlungstyp fehlt.');
-    const contents = entries ? (await collection('?entries=' + id)).rows : [];
+    const result = entries ? await collection('?entries=' + id) : undefined;
+    const contents = result?.rows ?? [];
+    generation = result?.generation ?? '';
     types = list;
     rows = contents;
     selected = id;
@@ -86,6 +90,34 @@
       notice = editing ? 'Felder gespeichert' : 'Privater Entwurf gespeichert';
     });
   }
+  async function release(remove = false) {
+    if (busy || dirty || !original || !type) return;
+    if (
+      !confirm(
+        remove
+          ? 'Veröffentlichung für DE und EN zurücknehmen? Der Entwurf bleibt erhalten.'
+          : 'Beide Sprachfassungen mit allen sichtbaren Zusatzfeldern über die Content Delivery API veröffentlichen?'
+      )
+    )
+      return;
+    releasing = true;
+    await run(async () => {
+      await collection('', {
+        action: remove ? 'withdrawEntry' : 'publishEntry',
+        id: record,
+        typeId: selected,
+        typeVersion: type.version,
+        version: original.version,
+        generation,
+        confirm: true
+      });
+      await show(selected, true, record);
+      notice = remove
+        ? 'Veröffentlichung zurückgenommen'
+        : 'Über die Content Delivery API veröffentlicht';
+    });
+    releasing = false;
+  }
   function discard() {
     if (!confirm('Diesen privaten Eintrag und alle seine Sprachfassungen endgültig verwerfen?')) return;
     void run(async () => {
@@ -122,7 +154,7 @@
   <section>
     <div class="row heading">
       <div>
-        <small>Sammlungen / {editing ? 'Felder' : 'Private Entwürfe'}</small>
+        <small>Sammlungen / {editing ? 'Felder' : 'Einträge'}</small>
         <h1>{type?.draft.name || 'Neuer Sammlungstyp'}</h1>
       </div>
       {#if type && selected !== 'model'}
@@ -168,8 +200,9 @@
       {/if}
       <h2>Zusatzfelder</h2>
       <small>
-        Eigene Felder und neue Typen sind zunächst nur in Studio sichtbar. Die Website verwendet
-        weiterhin ihre bisherigen Felder.
+        {#if selected === 'model'}Zusatzfelder der eingebauten Modelle bleiben in Studio.{:else}Änderungen
+          an Feldern gelten für die API ab der nächsten Veröffentlichung des jeweiligen Eintrags.
+          Ausgeblendete Felder bleiben intern gespeichert.{/if}
       </small>
       {#each data.fields as f, i (f.id)}
         <div class="field">
@@ -235,7 +268,8 @@
       </small>
     {:else if base && type}
       <p>
-        Diese Einträge sind private Entwürfe. Eine Ausgabe auf der Website ist noch nicht eingerichtet.
+        Entwürfe bleiben privat. Die Freigabe liefert beide Sprachen und alle sichtbaren Felder über die
+        API. Sie erzeugt keine eigene Webseite.
       </p>
       <div class="row">
         <label>
@@ -264,13 +298,74 @@
       <ExtraFields doc={data} fields={type.draft.fields} {lang} />
       <div class="row">
         <button class="primary" disabled={!dirty} onclick={save}>Entwurf speichern</button>
-        <button disabled={!original && !dirty} onclick={discard}>Entwurf verwerfen</button>
+        {#if !original?.protected}<button disabled={!original && !dirty} onclick={discard}>
+            Entwurf verwerfen
+          </button>{/if}
       </div>
+      {#if original}
+        <div class="publication">
+          <strong>
+            {original.live
+              ? original.live === original.version && Number(original.schema_version) === type.version
+                ? 'Veröffentlicht'
+                : 'Unveröffentlichte Änderungen'
+              : original.protected
+                ? 'Zurückgenommen'
+                : 'Privater Entwurf'}
+          </strong>
+          <small>
+            Entwurf v{original.version} · {original.live ? 'Aktiv v' + original.live + ' · ' : ''}Felder
+            v{type.version} · Stand {generation}
+          </small>
+          <div class="row">
+            <button
+              class="primary"
+              onclick={() => release()}
+              disabled={dirty ||
+                (original.live === original.version && Number(original.schema_version) === type.version)}
+            >
+              {releasing ? 'Freigabe läuft …' : 'Veröffentlichen'}
+            </button>
+            {#if original.live}
+              <button onclick={() => release(true)} disabled={dirty}>
+                Veröffentlichung zurücknehmen
+              </button>
+              <a
+                class="link"
+                href={'/developer?operation=entry&typeId=' +
+                  selected +
+                  '&entryId=' +
+                  record +
+                  '&locale=' +
+                  lang}
+              >
+                In der API öffnen ↗
+              </a>
+            {/if}
+          </div>
+          {#if dirty}<small>Bitte vor der Freigabe speichern.</small>{/if}
+          {#if original.live}<code>/api/v1/collections/{selected}/{record}?locale={lang}</code>{/if}
+        </div>
+      {/if}
     {/if}
   </section>
 </main>
 
 <style>
+  .publication {
+    display: grid;
+    min-width: 0;
+    gap: 12px;
+    padding: 18px;
+    border-radius: 12px;
+    border: 1px solid #b0ddd9;
+    background: #f1faf9;
+  }
+  code {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+  }
   main {
     display: grid;
     grid-template-columns: clamp(210px, 23vw, 300px) minmax(0, 1fr);

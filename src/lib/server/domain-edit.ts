@@ -71,7 +71,8 @@ const editable: Record<string, string> = {
   credits: 'title names'
 };
 export async function writeDomain(c: Client, q: Fields) {
-  if (['type', 'entry', 'discardEntry'].includes(q.action)) return configure(c, q);
+  if (['type', 'entry', 'discardEntry', 'publishEntry', 'withdrawEntry'].includes(q.action))
+    return configure(c, q);
   await c.query('SELECT pg_advisory_xact_lock(40404)');
   const active = await state(c);
   requireValue(q.generation === active.generation, 'Versionskonflikt · Veröffentlichung geändert');
