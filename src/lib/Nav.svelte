@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Code from '@lucide/svelte/icons/code-xml';
   import Boxes from '@lucide/svelte/icons/boxes';
   import Layers from '@lucide/svelte/icons/layers';
   import Globe from '@lucide/svelte/icons/globe';
@@ -28,6 +29,9 @@
   <a href="/website" aria-current={area === 'website' ? 'page' : undefined}>
     <Globe size={17} />Website
   </a>
+  <a href="/developer" aria-current={area === 'developer' ? 'page' : undefined}>
+    <Code size={17} />Developer
+  </a>
 </nav>
 
 <style>
@@ -43,7 +47,7 @@
     min-width: 0;
     margin-left: 4vw;
     margin-right: auto;
-    gap: 24px;
+    gap: clamp(10px, 1.35vw, 24px);
   }
   a {
     font-weight: 700;
