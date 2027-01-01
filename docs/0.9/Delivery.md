@@ -10,6 +10,8 @@ Der Vergleich nennt hinzukommende und entfallende Datei-IDs. Entfallen bedeutet,
 
 ## API
 
+Der [Developer-Bereich](Developer.md) dokumentiert die sieben Leseoperationen inklusive eigener Sammlungen. Die OpenAPI-Spezifikation und das Abfrageformular nutzen dieselbe Operationsliste.
+
 Die serverseitige Website-Integration verwendet für den gewählten Pfad `GET /api/v1/site?locale=de&path=` mit der vorhandenen Leseberechtigung. Die Projektion liest in einer SQL-Anweisung einen Stand. `generation` bezeichnet den Aktivierungsvorgang. Ein Rücksprung auf dieselben Daten erzeugt eine neue Generation. Neue Felder sind optional.
 
 | Feld im Seitenobjekt | Verwendung |

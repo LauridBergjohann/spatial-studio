@@ -44,6 +44,7 @@
     versions = $state<Fields[]>([]),
     inspected = $state(''),
     returnTo = $state<string[]>([]);
+  let room = $state(true);
   let view = $state<SpaceView>(),
     log = $state<string[]>([]),
     initial = true;
@@ -638,6 +639,7 @@
         <div class="canvas">
           <SpaceView
             bind:this={view}
+            {room}
             scene={d}
             {docs}
             models={data.models}
@@ -649,6 +651,13 @@
           />
         </div>
         <div class="between">
+          <button
+            aria-pressed={room}
+            onclick={() => (room = !room)}
+            title="Statische Einrichtung und Flächen ein- oder ausblenden"
+          >
+            Raum anzeigen
+          </button>
           <small>Arbeitslicht · Ziehen zum Drehen, Rad zum Zoomen</small>
           <button onclick={() => view?.reset()}>Ansicht zurücksetzen</button>
         </div>

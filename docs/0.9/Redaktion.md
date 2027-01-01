@@ -24,7 +24,7 @@ Mit **+ Neuer Typ** etwa einen Typ „Installation“ mit Raumgröße (Zahl) und
 
 Die Feld-ID bleibt bei Umbenennung und Sortierung erhalten. Gespeicherte Felder lassen sich ausblenden und wieder einblenden. Der Datentyp und bestehende Auswahlwerte bleiben erhalten. Nach einer parallelen Strukturänderung die Eingaben sichern und den Eintrag neu laden.
 
-Eigene Typen, deren Einträge und Zusatzfelder sind zunächst redaktionell. Sie erhalten keine öffentliche Route. Die Website und die Delivery API verwenden weiterhin das vereinbarte Modellformat. Für eine neue Website stehen die Abbildung der Felder auf eine öffentliche Ausgabe und die passenden Ansichten noch aus.
+Unter **Einträge** kannst du eigene Sammlungseinträge mit allen sichtbaren Zusatzfeldern veröffentlichen und wieder zurücknehmen. **In der API öffnen** zeigt die aktive Fassung im [Developer-Bereich](Developer.md). Die Freigabe erzeugt keine Seitenroute. Zusatzfelder der eingebauten Modelle bleiben intern.
 
 ## 3D statt Poster
 

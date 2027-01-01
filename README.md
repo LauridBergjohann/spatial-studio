@@ -2,11 +2,11 @@
 
 **Räumliche Inhalte** verbindet Szenen, Objekte und versionierte Dateien mit der bisherigen Redaktion. Eine Platzierung lässt sich unabhängig vom gemeinsam verwendeten Objekt bearbeiten. Seitentext und Links stehen im Lesefluss. Optionen einer Überschrift gehören direkt zum Textfeld. Bei einem Bild wählt der Browser aus den freigegebenen Größen des Motivs.
 
-[Titelmedien, Sammlungstypen und 3D-Vorschau](docs/0.9/Redaktion.md) · [Fließtext und Links](docs/0.9/Text.md) · [Abschnitte](docs/0.9/Sections.md) · [Medien](docs/0.9/Medien.md) · [Szeneneditor](docs/0.9/Szeneneditor.md) · [Modell](docs/0.9/Raumkonzept.md) · [Delivery](docs/0.9/Delivery.md) · [Import und Rückweg](docs/0.9/Wechsel.md) · [Abnahme](docs/0.9/Abnahme.md) · [Review](docs/0.9/Review.md) · [Entwicklungsplan](docs/0.9/Entwicklungsplan.md)
+[Developer, OpenAPI und eigene Sammlungen](docs/0.9/Developer.md) · [Titelmedien, Sammlungstypen und 3D-Vorschau](docs/0.9/Redaktion.md) · [Fließtext und Links](docs/0.9/Text.md) · [Abschnitte](docs/0.9/Sections.md) · [Medien](docs/0.9/Medien.md) · [Szeneneditor](docs/0.9/Szeneneditor.md) · [Modell](docs/0.9/Raumkonzept.md) · [Delivery](docs/0.9/Delivery.md) · [Import und Rückweg](docs/0.9/Wechsel.md) · [Abnahme](docs/0.9/Abnahme.md) · [Review](docs/0.9/Review.md) · [Entwicklungsplan](docs/0.9/Entwicklungsplan.md)
 
 ## Lokal starten
 
-Beim Wechsel von einem früheren 0.9-Stand zuerst die [Hinweise zu Migration 017](docs/0.9/Redaktion.md#lokale-prüfung) beachten. Auf einer bereits aktualisierten Installation im Studio-Ordner ausführen.
+Beim Wechsel von einem früheren 0.9-Stand zuerst die [Hinweise zu Migration 017 und 018](docs/0.9/Redaktion.md#lokale-prüfung) beachten. Auf einer bereits aktualisierten Installation im Studio-Ordner ausführen.
 
 ~~~powershell
 docker compose up -d --wait

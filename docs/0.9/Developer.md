@@ -1,0 +1,54 @@
+# Content Delivery API für eigene Sammlungen
+
+## Veröffentlichen
+
+1. **Sammlungen → Felder & Sammlungstypen** öffnen und einen eigenen Typ wählen oder anlegen.
+2. Unter **Einträge** beide Titel und die gewünschten Werte erfassen. **Entwurf speichern** hält die Änderungen in der Redaktion.
+3. **Veröffentlichen** wählen und die Freigabe für beide Sprachen bestätigen. Über **In der API öffnen** gelangst du direkt zum freigegebenen Eintrag.
+4. Über **Veröffentlichung zurücknehmen** verschwindet der Eintrag aus der API. Der Entwurf bleibt editierbar. Sobald kein Eintrag eines Typs aktiv ist, verschwindet auch der Typ aus der Übersicht.
+
+Jeder Eintrag verwendet die Felddefinitionen seiner eigenen letzten Freigabe. Umbenennen, Umsortieren, Hinzufügen und Ausblenden werden erst mit der nächsten Freigabe des jeweiligen Eintrags wirksam. Eine neue Bezeichnung für einen Typ erscheint in der Übersicht, sobald eine Fassung mit dieser Typversion aktiv ist. Felder deshalb über ihre ID zuordnen. Eine alte Freigabe kann noch ein Feld enthalten, das inzwischen im Editor ausgeblendet ist. Zum Entfernen aus der API die betroffenen Einträge erneut freigeben oder zurücknehmen.
+
+Gespeicherte private Einträge aus früheren Installationen werden erst bei einer bewussten Veröffentlichung übernommen. Erforderlich sind die Titel DE und EN. Ein fehlender Feldwert erscheint als `null`. Zweisprachige Felder liefern den Wert der angefragten Sprache ohne automatischen Ersatz. Text, Zahl, Auswahl und Ja/Nein verwenden gemeinsame Werte.
+
+Die eigenen Typen erzeugen keine Seiten, Suchtreffer oder Feed-Einträge auf einer konsumierenden Website. Die Anwendung entscheidet, wie sie den Inhalt darstellt. Die integrierte Sammlung **Modelle** hat weiterhin ihren eigenen Vertrag. Deren redaktionelle Zusatzfelder bleiben privat.
+
+## Developer
+
+**Developer** bietet Leseabfragen über dieselben GET-Routen wie die Website. Wähle eine Operation und die Parameter. Die Ansicht zeigt Adresse, Status, Dauer und JSON. **cURL für den Server** erzeugt ein Beispiel mit einer Umgebungsvariable. Die Anzeige lässt sich auch als Link mit den gewählten Parametern teilen. Der Empfänger benötigt eine eigene Sitzung.
+
+Die Spezifikation steht nach der Anmeldung unter [OpenAPI 3.1](http://127.0.0.1:5181/developer/openapi.json) zum Lesen und Herunterladen bereit. Für API-Clients gibt es dieselbe Beschreibung mit Bearer-Authentifizierung unter `/api/v1/openapi.json`. Der Serverpfad in der Spezifikation ist relativ zum Studio-Host.
+
+| GET unter `/api/v1` | Parameter und Ergebnis |
+| --- | --- |
+| `/collections` | `locale` liefert Typ-ID, Namen und Anzahl veröffentlichter Einträge |
+| `/collections/{typeId}` | `locale` liefert die lokalisierten Einträge, sortiert nach Titel und ID |
+| `/collections/{typeId}/{entryId}` | `locale` liefert genau den Eintrag dieses Typs |
+| `/posts` | `locale` und optional `view=search` für Suchtexte |
+| `/posts/{slug}` | `locale` und der vollständige Pfad inklusive `blog/`, optional `view=page` |
+| `/site` | `locale` und optional `path` oder `model`, alternativ `view=discovery` für die Übersicht |
+| `/resolve` | `locale`, `namespace` und `path` für Seiten oder Kurzlinks |
+
+`locale` ist jeweils `de` oder `en`. Bei `/site` bedeutet ein fehlender Pfad Übersicht, ein leerer Pfad Startseite. In der Oberfläche steht `/` für den leeren Pfad. Die Sammlung liefert zu jedem Feld `id`, `name`, `kind` und `value`. Auswahlfelder enthalten zusätzlich `choices`. Die ID des Eintrags und die ID des Typs sind UUIDv7. Ungültige Parameter ergeben 400, ein ungültiger Schlüssel 401 und fehlende oder zurückgenommene Einträge 404.
+
+### Serverseitiger Abruf
+
+~~~js
+const url = new URL('/api/v1/collections', process.env.STUDIO_URL)
+url.searchParams.set('locale', 'de')
+const response = await fetch(url, {
+  headers: { Authorization: 'Bearer ' + process.env.DELIVERY_KEY }
+})
+if (!response.ok) throw new Error('Studio ' + response.status)
+const { generation, collections } = await response.json()
+~~~
+
+Nur der eigene Server erhält den Leseschlüssel. Die Studio-Konsole verwendet einen sitzungsgeschützten Aufruf. Sie konstruiert Pfade aus den dokumentierten Operationen und übernimmt weder externe URLs noch freie Header. Sie bietet keinen Schreibzugriff auf die Delivery API.
+
+## Versionierung und Betrieb
+
+Jede Freigabe verwendet die vorhandenen unveränderlichen Revisionen, das versiegelte Release und die aktive Generation. Vorbereiten und Aktivieren erfolgen in einer Transaktion. Typversion, Entwurfsversion und Generation schützen vor veralteten Eingaben. Einzelne Veröffentlichungen aktualisieren keine anderen Einträge. Eine Rücknahme löscht keine Geschichte. Die Lesesicht `delivery_collections` liefert ausschließlich aktive Projektionen. Ein Abruf liest einen zusammenhängenden Stand. Bei mehreren Abfragen lässt sich die Generation vergleichen.
+
+Beim Aktualisieren einer Installation zuerst Datenbank, Medien und lokale Konfiguration sichern. Dann `npm run migrate` einschließlich Migration 018, `npm run check` und `npm run build` ausführen und Studio starten. Die Website benötigt für diese API-Erweiterung keine Änderung.
+
+Auf einer getrennten Probeninstallation prüfen `tests/collection-delivery.ts` und `tests/developer.ts` die Datenbankregeln, den Rücksprung, den Freigabeablauf und die Browserabfragen. `tests/spatial-ui.ts` prüft zusätzlich die statische Umgebung, das Ein- und Ausblenden, die Auswahl und den Szenenwechsel. Die Browserproben benötigen den laufenden Probenserver. Für die Szenenprobe ist auch die separate Website-Testkopie erforderlich.

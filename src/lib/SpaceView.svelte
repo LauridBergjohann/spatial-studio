@@ -3,6 +3,7 @@
   import type { Fields } from './content.ts';
   let {
     scene,
+    room,
     docs,
     models,
     focus,
@@ -12,6 +13,7 @@
     lang
   }: {
     scene: Fields;
+    room: boolean;
     docs: Fields[];
     models: Fields[];
     focus: string;
@@ -23,11 +25,29 @@
   let canvas: HTMLCanvasElement,
     control = $state.raw<ReturnType<typeof import('./stage-view.ts').createView>>(),
     status = $state('Vorschau vorbereiten …'),
+    atmosphere = $state(''),
     error = $state(''),
     tick = $state(0);
   const prepared = $derived.by(() => {
     const byId = new Map(docs.map((x) => [x.id, x.draft]));
     const attach = (ref: Fields) => ({ ...ref, url: '/private/' + byId.get(ref.url.assetId)?.fileId });
+    const source = scene.settings?.environment;
+    const image = (ref: Fields) => (ref ? '/private/' + byId.get(ref.assetId)?.fileId : undefined);
+    const surface = source?.surface;
+    const context =
+      room && source && (surface || source.objects?.length)
+        ? {
+            objects: source.objects?.map((o: Fields) => ({ ...o, resource: attach(o.resource) })),
+            surface: surface
+              ? {
+                  ...surface,
+                  texture: image(surface.texture),
+                  normalMap: image(surface.normalMap),
+                  roughnessMap: image(surface.roughnessMap)
+                }
+              : undefined
+          }
+        : undefined;
     const placements = scene.placements
       .filter((p: Fields) => !p.hidden)
       .map((p: Fields) => {
@@ -63,6 +83,7 @@
       kind: 'scene',
       camera: scene[device] ?? scene.camera,
       environment: {},
+      room: context,
       placements
     };
   });
@@ -70,7 +91,13 @@
     let gone = false;
     import('./stage-view.ts')
       .then(({ createView }) => {
-        if (!gone) control = createView(canvas, pick, (s) => (status = s));
+        if (!gone)
+          control = createView(
+            canvas,
+            pick,
+            (s) => (status = s),
+            (s) => (atmosphere = s)
+          );
       })
       .catch(() => {
         error = '3D ist nicht verfügbar. Verwende die Gliederung und die Zahlenfelder.';
@@ -104,6 +131,9 @@
   <span class={{ failed: error || status.includes('fehlgeschlagen') }} role="status">
     {error || status}
   </span>
+  {#if atmosphere}<span class={['room', { failed: atmosphere.includes('unvollständig') }]}>
+      {atmosphere}
+    </span>{/if}
 </div>
 
 <style>
@@ -143,6 +173,12 @@
     color: white;
     font-size: 12px;
     border-radius: 14px;
+  }
+  .room {
+    left: auto;
+    right: 10px;
+    top: 10px;
+    bottom: auto;
   }
   .failed {
     background: var(--red);

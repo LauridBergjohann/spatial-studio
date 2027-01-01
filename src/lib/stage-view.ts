@@ -28,12 +28,19 @@ import {
   SRGBColorSpace
 } from 'three';
 import type { Fields } from './content.ts';
+import { roomLayer } from './room-layer.ts';
 export function createView(
   canvas: HTMLCanvasElement,
   picked: (key: string) => void,
-  status: (s: string) => void
+  status: (s: string) => void,
+  roomStatus: (s: string) => void = () => {}
 ) {
-  const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false });
+  const renderer = new WebGLRenderer({
+    canvas,
+    antialias: true,
+    alpha: false,
+    logarithmicDepthBuffer: true
+  });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.4));
   renderer.outputColorSpace = SRGBColorSpace;
   const scene = new Scene(),
@@ -55,6 +62,7 @@ export function createView(
     dracoDecoderPath: '/private-decoder/',
     maxIdleEntries: 2
   });
+  const room = roomLayer(scene, manager, request, roomStatus);
   type Entry = {
     root: Group;
     hash: string;
@@ -224,6 +232,8 @@ export function createView(
       travel(from, view, vertical, () => update(view, focus, vertical))
     )
       return;
+    room.update(view.room);
+    grid.visible = !view.room;
     const config = spatialHeroFrom(view as SpatialScene),
       all = config.elements ?? [];
     const next = JSON.stringify([view.id, view.camera, vertical]);
@@ -359,6 +369,7 @@ export function createView(
       canvas.removeEventListener('pointerup', hit);
       controls.dispose();
       for (const [id, e] of entries) drop(id, e);
+      room.dispose();
       manager.dispose();
       box.dispose();
       grid.dispose();

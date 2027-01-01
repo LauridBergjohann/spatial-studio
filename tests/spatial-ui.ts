@@ -69,7 +69,18 @@ try {
   assert.ok(original);
   await start();
   await ready();
+  const room = p.locator('.view .room');
+  await e(room).toHaveText('Raum geladen', { timeout: 165000 });
   await shot('Szene');
+  const furnished = await p.locator('canvas').screenshot();
+  await click('Raum anzeigen');
+  await e(room).toHaveCount(0);
+  await e.poll(async () => !(await p.locator('canvas').screenshot()).equals(furnished)).toBe(true);
+  await click('Raum anzeigen');
+  await e(room).toHaveText('Raum geladen', { timeout: 165000 });
+  await e(b('Speichern')).toBeDisabled();
+  await e(p.locator('.tree [data-key]')).toHaveCount(11);
+  console.log('Room and surface visible, grid toggle leaves scene untouched');
   const canvas = p.locator('canvas'),
     rect = (await canvas.boundingBox())!;
   const cam = home.camera,
@@ -155,6 +166,8 @@ try {
   await e(p.locator('.tree [data-key]')).toHaveCount(4);
   await e(canvas).toHaveAttribute('data-observed', 'yes');
   await e(p.locator('canvas+span')).toHaveText('4 / 4 Objekte');
+  await e(room).toHaveText('Raum geladen', { timeout: 165000 });
+  await shot('Werkstatt');
   await click('← Zurück');
   await ready();
   await e(bus).toBeVisible();
