@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="180" viewBox="0 0 300 180" fill="none">
+  <defs>
+    <pattern id="grid" width="48" height="24" patternUnits="userSpaceOnUse">
+      <path d="M0 0 48 24M48 0 0 24" stroke="#bce3e1" stroke-width=".7"/>
+    </pattern>
+    <linearGradient id="fade"><stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+    <linearGradient id="face" x2=".35" y2="1"><stop stop-color="#57d8c8"/><stop offset="1" stop-color="#c1f3ea"/></linearGradient>
+    <path id="tile" d="M0 0 72-36 144 0 72 36Z"/>
+  </defs>
+  <path fill="#f2fbfa" d="M0 0h300v180H0z"/>
+  <path fill="url(#grid)" d="M0 0h300v180H0z"/>
+  <path fill="url(#fade)" d="M0 0h300v180H0z"/>
+  <g transform="translate(96 60)" stroke-linejoin="round">
+    <use href="#tile" y="60" fill="#c0dee6" stroke="#4e8397"/>
+    <use href="#tile" y="30" fill="#b3ece7" stroke="#18a7a5" fill-opacity=".92"/>
+    <path d="M0 0v60M72 36v60M144 0v60M72-36v60" stroke="#329a98" stroke-dasharray="3 3"/>
+    <use href="#tile" fill="url(#face)" stroke="#0fafa5"/>
+    <path d="m36-18 72 36M108-18 36 18" stroke="white" opacity=".8"/>
+    <g fill="#008686"><circle r="2.7"/><circle cx="72" cy="-36" r="2.7"/><circle cx="72" cy="36" r="2.7"/><circle cx="144" r="2.7"/></g>
+  </g>
+</svg>

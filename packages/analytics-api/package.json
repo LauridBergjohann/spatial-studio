@@ -1,0 +1,9 @@
+{
+  "name": "@spatial-studio/analytics-api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./ingest": "./src/ingest.ts"
+  }
+}

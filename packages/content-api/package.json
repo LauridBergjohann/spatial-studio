@@ -1,0 +1,12 @@
+{
+  "name": "@spatial-studio/content-api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./read": "./src/read.ts"
+  },
+  "dependencies": {
+    "@spatial-studio/core": "*"
+  }
+}

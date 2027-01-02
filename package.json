@@ -1,0 +1,30 @@
+{
+  "name": "spatial-studio",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x",
+    "npm": ">=11"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n Studio,Delivery -c cyan,blue \"npm run dev:studio\" \"npm run dev:delivery\"",
+    "dev:studio": "npm run dev -w @spatial-studio/studio",
+    "dev:delivery": "npm run dev -w @spatial-studio/delivery",
+    "check": "tsc --noEmit && npm run check --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
+    "test": "node --test tests/*.test.ts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "concurrently": "^10.1.0",
+    "prettier": "^3.10.3",
+    "prettier-plugin-svelte": "^4.2.0",
+    "typescript": "^6.0.3"
+  }
+}

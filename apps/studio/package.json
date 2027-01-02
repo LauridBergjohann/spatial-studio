@@ -1,0 +1,29 @@
+{
+  "name": "@spatial-studio/studio",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "build": "vite build",
+    "start": "node build"
+  },
+  "devDependencies": {
+    "@spatial-studio/core": "*",
+    "@spatial-studio/content-api": "*",
+    "@spatial-studio/storage": "*",
+    "@spatial-studio/publishing": "*",
+    "@fontsource-variable/inter": "^6.0.3",
+    "@lucide/svelte": "^1.98.0",
+    "@sveltejs/adapter-node": "^6.0.9",
+    "@sveltejs/kit": "^3.7.1",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "svelte": "^5.64.0",
+    "svelte-check": "^4.8.2",
+    "vite": "^8.4.6"
+  },
+  "imports": {
+    "#lib/*": "./src/lib/*.ts"
+  }
+}

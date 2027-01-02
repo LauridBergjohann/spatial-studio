@@ -1,0 +1,35 @@
+name: spatial-studio
+
+services:
+  studio:
+    build:
+      context: .
+      args:
+        APP: studio
+    ports:
+      - '127.0.0.1:${STUDIO_PORT:-3000}:3000'
+    environment:
+      ORIGIN: http://127.0.0.1:${STUDIO_PORT:-3000}
+      SPATIAL_DRAFT_DIR: /storage/drafts
+      SPATIAL_PUBLISHED_DIR: /storage/published
+      STUDIO_LOCAL_EDITING: 'true'
+    volumes:
+      - drafts:/storage/drafts
+      - published:/storage/published
+
+  delivery:
+    build:
+      context: .
+      args:
+        APP: delivery
+    ports:
+      - '127.0.0.1:${DELIVERY_PORT:-3001}:3000'
+    environment:
+      SPATIAL_PUBLISHED_DIR: /storage/published
+    read_only: true
+    volumes:
+      - published:/storage/published:ro
+
+volumes:
+  drafts:
+  published:

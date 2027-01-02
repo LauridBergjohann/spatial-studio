@@ -1,0 +1,9 @@
+package-lock.json
+**/.svelte-kit/
+**/build/
+.local/
+data/
+media/
+published/
+analytics-data/
+secrets/

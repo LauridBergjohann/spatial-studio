@@ -1,0 +1,13 @@
+{
+  "name": "@spatial-studio/publishing",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@spatial-studio/storage": "*",
+    "@spatial-studio/core": "*"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "@spatial-studio/storage",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./read": "./src/read.ts",
+    "./write": "./src/write.ts"
+  },
+  "dependencies": {
+    "@spatial-studio/core": "*"
+  }
+}
