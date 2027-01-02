@@ -2,7 +2,8 @@
 
 A headless CMS for websites and spatial content. This development branch supports multiple
 projects, names, content languages, draft editing and reviewable releases. Other content types,
-authentication and analytics are pending. S3 is reserved for future media uploads.
+authentication and analytics are pending. The media storage client is available for integration
+tests. There is no upload UI or public media route yet.
 
 ## Cloud development
 
@@ -49,6 +50,30 @@ Both files are private and ignored by Git and Docker builds. Store runtime crede
 hosting provider's server secrets for deployed apps. Never give Delivery the Studio or publisher
 connection. For Vercel, use the app workspace as the root directory and include the shared files
 outside it. The build selects the Vercel adapter when `VERCEL=1` and the Node adapter otherwise.
+
+### Private media storage
+
+The database setup is independent of object storage. For media, create a private
+`spatial-originals` bucket in the Studio branch and a private `spatial-published` bucket
+in the Delivery branch. Use the [Neon S3 connection settings](https://neon.com/docs/storage/get-started)
+and [separate credentials](https://neon.com/docs/storage/authentication) for these three connections.
+
+| App environment file       | Variable prefix | Target            | Neon scopes                     |
+| -------------------------- | --------------- | ----------------- | ------------------------------- |
+| `apps/studio/.env.local`   | `MEDIA_S3_`     | Studio originals  | `storage:read`, `storage:write` |
+| `apps/studio/.env.local`   | `PUBLISH_S3_`   | Delivery releases | `storage:write`                 |
+| `apps/delivery/.env.local` | `MEDIA_S3_`     | Delivery releases | `storage:read`                  |
+
+For each connection, append `ENDPOINT`, `REGION`, `BUCKET`, `ACCESS_KEY_ID` and
+`SECRET_ACCESS_KEY` to the prefix. For example, `MEDIA_S3_ENDPOINT` is the HTTPS origin
+of the branch, without a bucket path. The client uses path-style requests.
+Neon credentials are branch-scoped. Write access includes deletion. Object keys such as
+`projects/<project-id>/media/<asset-uuid>` organize files, but do not enforce permissions
+between sites on a shared branch. Check project access before serving objects or signing URLs.
+
+Run `npm run test:storage` from the repository root to verify both private buckets.
+This live test writes a small random test object to each bucket, checks partial downloads
+and denied access, then removes the objects and checks that they are gone.
 
 ## Try a publication
 
