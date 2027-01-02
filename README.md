@@ -1,8 +1,8 @@
 # Spatial Studio
 
 A headless CMS for websites and spatial content. This development branch supports multiple
-projects, names, content languages, draft editing and reviewable releases. Other content types,
-authentication and analytics are pending. The media storage client is available for integration
+projects, names, content languages, draft editing, reviewable releases and invite-only Studio
+accounts. Other content types and analytics are pending. The media storage client is available for integration
 tests. There is no upload UI or public media route yet.
 
 ## Cloud development
@@ -11,9 +11,8 @@ Use Node.js 24 and npm 11. Run commands from the repository root. Both SvelteKit
 locally against **two separate Neon Postgres projects**. No local database, object server
 or Docker daemon is required.
 
-**Keep Studio on loopback.** Until accounts are implemented, anyone who can reach the editor
-can manage all projects. Do not proxy or tunnel the dev servers. Studio denies remote access
-and stays disabled on Vercel. Delivery runs independently.
+**Keep the dev server on loopback.** Studio requires a session for pages, form actions and draft
+API calls. Login, invitation acceptance and health checks are public. Delivery runs independently.
 
 ### First installation
 
@@ -24,12 +23,42 @@ and stays disabled on Vercel. Delivery runs independently.
    `DELIVERY_ADMIN_URL`. Keep them out of source control and application environments.
 4. Run `npm run setup` **once**. It provisions the schemas and restricted login roles,
    then writes per-app pooled connections with `sslmode=verify-full` and channel binding.
-   Remove both admin variables from the shell before starting the apps.
+   Remove both admin variables from the shell before starting the apps. Setup also generates
+   independent `BETTER_AUTH_SECRET` and `STUDIO_SETUP_TOKEN` values in `apps/studio/.env.local`.
 
 Setup is a bootstrap for empty databases. It refuses to overwrite existing app files or roles.
 These are independent databases. If provisioning fails partway through, inspect the created
 objects before retrying. For an existing installation supply the app variables below directly.
 No local development data or old S3 releases are imported.
+
+### Studio accounts
+
+For an existing pre-auth installation, apply [the Studio migration](database/002-studio-auth.sql)
+once as the Studio database owner. Generate two independent random values of at least 32 bytes
+each for the Studio variables above. Never set them in Delivery. Back up the Studio database and
+server secrets separately. A fresh `npm run setup` already includes this migration.
+
+1. Open `/login` in Studio. Enter the setup token, your name, email and a password of at least
+   15 characters. Once the first account exists the setup flow closes. Remove
+   `STUDIO_SETUP_TOKEN` from the configuration afterwards. Keep `BETTER_AUTH_SECRET` stable.
+2. Under **Users**, confirm your password to create an invitation. Send the one-time link privately
+   to the intended recipient. It grants access to the specified email identity without an email
+   verification service. Links expire after 48 hours and can be replaced or revoked. A loopback link
+   only works on the Studio host. Open it in a signed-out browser with JavaScript enabled.
+3. All active users can edit and publish every project and manage other accounts. Deactivation
+   ends the user's sessions and cancels outstanding invitations they issued. Self-deactivation
+   is blocked. Open your profile in the sidebar to change your name or password, view sessions
+   and sign out other devices. There is no password recovery by email or second factor yet.
+
+Studio uses Better Auth through server actions. No general sign-up API is mounted.
+Session cookies are HTTP-only and sessions are checked against Studio Postgres. Studio records
+the editor of each project creation, draft revision and publication. Author data stays in Studio.
+Delivery commits releases independently. If writing the author record fails after publication,
+Studio reports this separately.
+
+Remote access is off by default. For a trusted HTTPS deployment, set `STUDIO_ORIGIN` to the
+exact external origin, without a trailing slash. Configure the Node adapter's `ORIGIN` to match.
+Keep the editor on a private network until your deployment has additional access protection.
 
 ### Everyday development
 
@@ -139,3 +168,7 @@ provisioned projects before publishing anything. Supply their scoped app URLs th
 `TEST_STUDIO_URL`, `TEST_PUBLISH_URL` and `TEST_DELIVERY_URL` respectively.
 The test writes synthetic records and requires an unpublished default site. Use only disposable
 branches and discard them afterwards. The test never falls back to application credentials.
+
+After building, `npm run test:auth` starts the Node build on loopback port 5186 using only
+`TEST_STUDIO_URL` and `TEST_PUBLISH_URL`. Use a separate disposable pair of migrated branches
+with no Studio users. This test provisions accounts, edits a project and revokes sessions.

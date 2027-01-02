@@ -14,20 +14,38 @@ export function projectStore(url: string | undefined) {
         SELECT name, languages, revision FROM studio_projects WHERE id = ${id}`
       return row ? { project: parseGeneral(row), revision: row.revision } : null
     },
-    async create(input: General) {
+    async create(input: General, actor: string) {
       const { name, languages } = parseGeneral(input)
       const [row] = await sql<{ id: string }[]>`
-        INSERT INTO studio_projects (name, languages)
-        VALUES (${name}, ${sql.json(languages)}) RETURNING id`
+        WITH created AS (
+          INSERT INTO studio_projects (name, languages)
+          VALUES (${name}, ${sql.json(languages)}) RETURNING id,revision
+        )
+        INSERT INTO studio_changes (project_id,revision,actor,kind)
+          SELECT id,revision,${actor},'created' FROM created RETURNING project_id AS id`
       return row.id
     },
-    async save(id: string, revision: number, input: General) {
+    async save(id: string, revision: number, input: General, actor: string) {
       const { name, languages } = parseGeneral(input)
       const result = await sql`
-        UPDATE studio_projects SET name = ${name}, languages = ${sql.json(languages)},
+        WITH saved AS (
+          UPDATE studio_projects SET name = ${name}, languages = ${sql.json(languages)},
           revision = revision + 1
-        WHERE id = ${id} AND revision = ${revision}`
+          WHERE id = ${id} AND revision = ${revision} RETURNING id, revision
+        )
+        INSERT INTO studio_changes (project_id,revision,actor,kind)
+          SELECT id,revision,${actor},'saved' FROM saved`
       return result.count === 1
+    },
+    async recordPublication(id: string, revision: number, actor: string, releaseId: string) {
+      await sql`INSERT INTO studio_changes (project_id,revision,actor,kind,release_id)
+        VALUES (${id},${revision},${actor},'published',${releaseId})`
+    },
+    async latestChange(id: string) {
+      const [row] = await sql<{ name: string; kind: string; revision: number }[]>`
+        SELECT u.name,c.kind,c.revision FROM studio_changes c JOIN studio_users u ON u.id=c.actor
+        WHERE c.project_id=${id} ORDER BY c.changed_at DESC LIMIT 1`
+      return row ?? null
     },
     close: () => sql.end()
   }

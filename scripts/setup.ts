@@ -50,6 +50,7 @@ async function provision() {
       await tx`GRANT SELECT, INSERT (name, languages), UPDATE (name, languages, revision)
         ON public.studio_projects TO spatial_editor`
     })
+    await drafts.unsafe(readFileSync('database/002-studio-auth.sql', 'utf8')).simple()
     await live.begin(async (tx) => {
       await tx.unsafe(`CREATE ROLE spatial_publisher LOGIN PASSWORD '${publisher}'`)
       await tx.unsafe(`CREATE ROLE spatial_reader LOGIN PASSWORD '${reader}'`)
@@ -59,7 +60,9 @@ async function provision() {
       writeFileSync(file, lines.join('\n') + '\n', { mode: 0o600, flag: 'wx' })
     write(editorFile, [
       'DATABASE_URL=' + runtimeUrl(studio, 'spatial_editor', editor),
-      'PUBLISH_DATABASE_URL=' + runtimeUrl(delivery, 'spatial_publisher', publisher)
+      'PUBLISH_DATABASE_URL=' + runtimeUrl(delivery, 'spatial_publisher', publisher),
+      'BETTER_AUTH_SECRET=' + randomBytes(32).toString('base64url'),
+      'STUDIO_SETUP_TOKEN=' + randomBytes(32).toString('base64url')
     ])
     write(readerFile, [
       'DATABASE_URL=' + runtimeUrl(delivery, 'spatial_reader', reader),

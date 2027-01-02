@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { randomUUID } from 'node:crypto'
+import postgres from 'postgres'
 import { projectStore } from '@spatial-studio/storage/projects'
 import { readPublished, releaseStore } from '@spatial-studio/storage/releases'
 import { publishGeneral, PublicationConflict } from '@spatial-studio/publishing'
@@ -11,15 +13,24 @@ test('draft isolation, transactional activation and read permissions on disposab
     'Provide three test connections to disposable branches.'
   )
   const pg = projectStore(TEST_STUDIO_URL)
+  const studio = postgres(TEST_STUDIO_URL, { prepare: false })
+  const actor = randomUUID()
   const writer = releaseStore(TEST_PUBLISH_URL)
   const reader = releaseStore(TEST_DELIVERY_URL)
   try {
     const first = { name: 'Example', languages: ['de', 'en'] }
     const second = { name: 'Another site', languages: ['fr'] }
     assert.equal(await readPublished(reader, 'default'), null)
-    const other = await pg.create(second)
-    assert.equal(await pg.save(other, 1, first), true)
-    assert.equal(await pg.save(other, 1, second), false)
+    await studio`INSERT INTO studio_users (id,name,email,"emailVerified",active)
+      VALUES (${actor},'Test editor',${actor + '@example.invalid'},false,false)`
+    const other = await pg.create(second, actor)
+    assert.equal(await pg.save(other, 1, first, actor), true)
+    assert.equal(await pg.save(other, 1, second, actor), false)
+    assert.deepEqual(await pg.latestChange(other), {
+      name: 'Test editor',
+      kind: 'saved',
+      revision: 2
+    })
     assert.deepEqual((await pg.read(other))?.project, first)
     await publishGeneral(writer, other, second, null)
     assert.deepEqual((await readPublished(writer, other))?.project, second)
@@ -39,6 +50,6 @@ test('draft isolation, transactional activation and read permissions on disposab
     const [row] = await reader`SELECT to_regclass('public.studio_projects') AS drafts`
     assert.equal(row.drafts, null)
   } finally {
-    await Promise.all([pg.close(), writer.end(), reader.end()])
+    await Promise.all([pg.close(), writer.end(), reader.end(), studio.end()])
   }
 })

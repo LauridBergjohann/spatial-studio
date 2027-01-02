@@ -9,14 +9,19 @@ export const load: PageServerLoad = async ({ url }) => {
   const id = selectedProject(url)
   const record = await draft(id)
   const live = await readPublished(releases(), id)
-  return { ...record, live: live?.project ?? null, releaseId: live?.releaseId ?? null }
+  return {
+    ...record,
+    latest: await projects().latestChange(id),
+    live: live?.project ?? null,
+    releaseId: live?.releaseId ?? null
+  }
 }
 
 const conflict = () =>
   fail(409, { message: 'This project changed. Review the latest draft and release.' })
 
 export const actions = {
-  create: async ({ request }) => {
+  create: async ({ request, locals }) => {
     const fields = await request.formData()
     let project
     try {
@@ -24,10 +29,10 @@ export const actions = {
     } catch {
       return fail(400, { message: 'Choose a name for your new project.' })
     }
-    const id = await projects().create(project)
+    const id = await projects().create(project, locals.user!.id)
     redirect(303, '/?project=' + id)
   },
-  save: async ({ url, request }) => {
+  save: async ({ url, request, locals }) => {
     const id = selectedProject(url)
     const fields = await request.formData()
     let project
@@ -36,10 +41,11 @@ export const actions = {
     } catch {
       return fail(400, { message: 'Check the project name and language codes.' })
     }
-    if (!(await projects().save(id, Number(fields.get('revision')), project))) return conflict()
+    if (!(await projects().save(id, Number(fields.get('revision')), project, locals.user!.id)))
+      return conflict()
     return { message: 'Draft saved.' }
   },
-  publish: async ({ url, request }) => {
+  publish: async ({ url, request, locals }) => {
     const id = selectedProject(url)
     const fields = await request.formData()
     const { project, revision } = await draft(id)
@@ -47,11 +53,18 @@ export const actions = {
     const reviewed = fields.get('releaseId')
     const live = await readPublished(releases(), id)
     if (reviewed !== (live?.releaseId ?? '')) return conflict()
+    let releaseId
     try {
-      await publishGeneral(releases(), id, project, live?.releaseId ?? null)
+      releaseId = await publishGeneral(releases(), id, project, live?.releaseId ?? null)
     } catch (error) {
       if (error instanceof PublicationConflict) return conflict()
       throw error
+    }
+    // The Delivery transaction has already committed. Never report a failed release here.
+    try {
+      await projects().recordPublication(id, revision, locals.user!.id, releaseId)
+    } catch {
+      return { message: 'Published, but Studio could not record the author.' }
     }
     return { message: 'Published to Spatial Delivery.' }
   }

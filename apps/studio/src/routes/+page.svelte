@@ -115,7 +115,10 @@
 
   <div class="row">
     <small role="status">
-      {dirty ? 'Save the draft before publishing.' : (form?.message ?? '')}
+      {#if dirty}Save the draft before publishing.
+      {:else if form?.message}{form.message}
+      {:else if data.latest}Revision {data.latest.revision}
+        {data.latest.kind} by {data.latest.name}{/if}
     </small>
     <button class="primary" disabled={!dirty}>Save draft</button>
   </div>

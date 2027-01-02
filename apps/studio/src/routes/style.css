@@ -43,8 +43,7 @@ aside {
   overflow-y: auto;
 }
 .brand,
-nav > *,
-.mode {
+nav > * {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -82,11 +81,8 @@ hr {
   border-top: 1px solid var(--border);
   margin: 18px 12px;
 }
-.mode {
-  margin: auto 26px 0;
-  padding: 22px 0;
-  color: var(--muted);
-  font-size: 13px;
+[role='alert'] {
+  color: #ac3036;
 }
 main {
   width: min(840px, 100% - var(--rail) - 96px);
@@ -215,11 +211,12 @@ button.menu {
   .brand {
     padding: 14px 18px;
   }
-  .mode,
   nav {
     display: none;
   }
-  nav.open,
+  nav.open {
+    display: block;
+  }
   button.menu {
     display: block;
   }

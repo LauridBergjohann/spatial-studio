@@ -22,6 +22,7 @@
     "setup": "node scripts/setup.ts",
     "setup:r2": "node scripts/setup-r2.ts",
     "test:integration": "node --test tests/integration/storage.test.ts",
+    "test:auth": "node --test tests/integration/auth.test.ts",
     "test:storage": "node --test tests/integration/media.test.ts"
   },
   "devDependencies": {

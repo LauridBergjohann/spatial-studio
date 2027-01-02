@@ -11,13 +11,15 @@
   import CodeXml from '@lucide/svelte/icons/code-xml'
   import Menu from '@lucide/svelte/icons/menu'
   import X from '@lucide/svelte/icons/x'
-  import Monitor from '@lucide/svelte/icons/monitor'
+  import Users from '@lucide/svelte/icons/users'
+  import LogOut from '@lucide/svelte/icons/log-out'
+  import CircleUser from '@lucide/svelte/icons/circle-user'
   import Plus from '@lucide/svelte/icons/plus'
   import type { LayoutProps } from './$types'
   import './style.css'
 
   let { data, children }: LayoutProps = $props()
-  let create: HTMLDialogElement
+  let create = $state<HTMLDialogElement>()
   let open = $state(false)
   const navigation = [
     { label: 'General', icon: Settings2, href: '/' },
@@ -38,81 +40,137 @@
   }}
 />
 
-<aside>
-  <div class="brand">
-    <img src="/mark.svg" width="31" height="31" alt="" />
-    Spatial Studio
-    <button
-      class="menu"
-      aria-label="Toggle navigation"
-      aria-expanded={open}
-      aria-controls="sections"
-      onclick={() => (open = !open)}
-    >
-      {#if open}<X />{:else}<Menu />{/if}
-    </button>
-  </div>
-  <nav id="sections" aria-label="Studio" class={{ open }}>
-    <div class="switcher">
-      <select
-        aria-label="Current project"
-        value={data.projectId}
-        onchange={(e) => {
-          window.location.assign(page.url.pathname + '?project=' + e.currentTarget.value)
-        }}
-      >
-        {#each data.projects as project}
-          <option value={project.id}>{project.name}</option>
-        {/each}
-      </select>
+{#if data.user}
+  <aside>
+    <div class="brand">
+      <img src="/mark.svg" width="31" height="31" alt="" />
+      Spatial Studio
       <button
-        class="icon"
-        aria-label="New project"
-        title="New project"
-        onclick={() => create.showModal()}
+        class="menu"
+        aria-label="Toggle navigation"
+        aria-expanded={open}
+        aria-controls="sections"
+        onclick={() => (open = !open)}
       >
-        <Plus size={18} />
+        {#if open}<X />{:else}<Menu />{/if}
       </button>
     </div>
-    {#each navigation as item}
-      {#if item.label === 'Analytics'}<hr />{/if}
-      {#if item.href}
+    <nav id="sections" aria-label="Studio" class={{ open }}>
+      <div class="switcher">
+        <select
+          aria-label="Current project"
+          value={data.projectId}
+          onchange={(e) => {
+            window.location.assign(page.url.pathname + '?project=' + e.currentTarget.value)
+          }}
+        >
+          {#each data.projects as project}
+            <option value={project.id}>{project.name}</option>
+          {/each}
+        </select>
+        <button
+          class="icon"
+          aria-label="New project"
+          title="New project"
+          onclick={() => create?.showModal()}
+        >
+          <Plus size={18} />
+        </button>
+      </div>
+      {#each navigation as item}
+        {#if item.label === 'Analytics'}<hr />{/if}
+        {#if item.href}
+          <a
+            href={item.href + '?project=' + data.projectId}
+            aria-current={page.url.pathname === item.href ? 'page' : undefined}
+            onclick={() => (open = false)}
+          >
+            <item.icon size={18} />{item.label}
+          </a>
+        {:else}
+          <span aria-disabled="true" title="Not available yet">
+            <item.icon size={18} />{item.label}
+          </span>
+        {/if}
+      {/each}
+      <hr />
+      <a
+        href={'/users?project=' + data.projectId}
+        aria-current={page.url.pathname === '/users' ? 'page' : undefined}
+        onclick={() => (open = false)}
+      >
+        <Users size={18} />Users
+      </a>
+      <div class="identity">
         <a
-          href={item.href + '?project=' + data.projectId}
-          aria-current={page.url.pathname === item.href ? 'page' : undefined}
+          href={'/profile?project=' + data.projectId}
+          aria-current={page.url.pathname === '/profile' ? 'page' : undefined}
           onclick={() => (open = false)}
         >
-          <item.icon size={18} />{item.label}
+          <CircleUser size={19} /><strong>{data.user.name}</strong>
         </a>
-      {:else}
-        <span aria-disabled="true" title="Not available yet">
-          <item.icon size={18} />{item.label}
-        </span>
-      {/if}
-    {/each}
-  </nav>
-  <div class="mode"><Monitor size={16} />Local workspace</div>
-</aside>
-<main>
-  {#key data.projectId}{@render children()}{/key}
-</main>
+        <form method="POST" action="/profile?/logout">
+          <button class="icon" aria-label="Sign out" title="Sign out"><LogOut size={17} /></button>
+        </form>
+      </div>
+    </nav>
+  </aside>
+  <main>
+    {#key data.projectId}{@render children()}{/key}
+  </main>
 
-<dialog bind:this={create} aria-labelledby="create-title">
-  <form method="POST" action="/?/create">
-    <div class="row">
-      <h2 id="create-title">New project</h2>
-      <button type="button" class="icon" aria-label="Close" onclick={() => create.close()}>
-        <X size={18} />
-      </button>
-    </div>
-    <label for="new-name">Project name</label>
-    <input id="new-name" name="name" required maxlength="100" pattern=".*\S.*" />
-    <p>Start with English as the default content language. You can change it under General.</p>
-    <button class="primary">Create project</button>
-  </form>
-</dialog>
+  <dialog bind:this={create} aria-labelledby="create-title">
+    <form method="POST" action="/?/create">
+      <div class="row">
+        <h2 id="create-title">New project</h2>
+        <button type="button" class="icon" aria-label="Close" onclick={() => create?.close()}>
+          <X size={18} />
+        </button>
+      </div>
+      <label for="new-name">Project name</label>
+      <input id="new-name" name="name" required maxlength="100" pattern=".*\S.*" />
+      <p>Start with English as the default content language. You can change it under General.</p>
+      <button class="primary">Create project</button>
+    </form>
+  </dialog>
+{:else}
+  <main class="guest">{@render children()}</main>
+{/if}
 
 <style>
+  .guest {
+    margin: 0;
+    width: 100%;
+    min-height: 100dvh;
+    padding: 0;
+    display: flex;
+    background: linear-gradient(145deg, #eff9f8, #f7f9fb 52%, #edf3fa);
+  }
+  .identity {
+    padding: 10px 6px 14px 14px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .identity a {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 8px 0;
+  }
+  .identity strong {
+    font-weight: 560;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .identity a :global(svg) {
+    flex-shrink: 0;
+  }
+  .identity a:hover {
+    color: var(--teal);
+    background: none;
+  }
   .switcher {
     display: flex;
     gap: 4px;
