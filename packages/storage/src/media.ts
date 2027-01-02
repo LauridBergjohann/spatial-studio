@@ -32,10 +32,15 @@ export function mediaStore(env: NodeJS.ProcessEnv, prefix: 'MEDIA_S3' | 'PUBLISH
     throw new Error('Expected an HTTPS storage endpoint without credentials or a path.')
   }
   const bucket = required('BUCKET')
+  const isR2 = endpoint.hostname.endsWith('.r2.cloudflarestorage.com')
+  const region = required('REGION')
+  if (isR2 && region !== 'auto') throw new Error('Use region auto for Cloudflare R2.')
   const client = new S3Client({
     endpoint: endpoint.origin,
     forcePathStyle: true,
-    region: required('REGION'),
+    region,
+    // R2 only supports composite CRC32 checksums, unlike the SDK's default single PUT.
+    ...(isR2 && { requestChecksumCalculation: 'WHEN_REQUIRED' }),
     credentials: {
       accessKeyId: required('ACCESS_KEY_ID'),
       secretAccessKey: required('SECRET_ACCESS_KEY')
@@ -43,6 +48,7 @@ export function mediaStore(env: NodeJS.ProcessEnv, prefix: 'MEDIA_S3' | 'PUBLISH
   })
   return {
     bucket,
+    isR2,
     endpoint: endpoint.origin,
     object(projectId: string, assetId: string) {
       const location = { Bucket: bucket, Key: mediaKey(projectId, assetId) }

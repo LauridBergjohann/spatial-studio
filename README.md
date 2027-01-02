@@ -53,16 +53,16 @@ outside it. The build selects the Vercel adapter when `VERCEL=1` and the Node ad
 
 ### Private media storage
 
-The database setup is independent of object storage. For media, create a private
-`spatial-originals` bucket in the Studio branch and a private `spatial-published` bucket
-in the Delivery branch. Use the [Neon S3 connection settings](https://neon.com/docs/storage/get-started)
-and [separate credentials](https://neon.com/docs/storage/authentication) for these three connections.
+The database setup is independent of object storage. Keep originals in a private
+`spatial-originals` bucket on the Studio branch. Use the [Neon S3 connection settings](https://neon.com/docs/storage/get-started)
+and a [Neon credential](https://neon.com/docs/storage/authentication) with `storage:read` and
+`storage:write`. Delivery never receives this credential. Use a separate bucket for releases.
 
-| App environment file       | Variable prefix | Target            | Neon scopes                     |
-| -------------------------- | --------------- | ----------------- | ------------------------------- |
-| `apps/studio/.env.local`   | `MEDIA_S3_`     | Studio originals  | `storage:read`, `storage:write` |
-| `apps/studio/.env.local`   | `PUBLISH_S3_`   | Delivery releases | `storage:write`                 |
-| `apps/delivery/.env.local` | `MEDIA_S3_`     | Delivery releases | `storage:read`                  |
+| App environment file       | Variable prefix | Target            | Access                 |
+| -------------------------- | --------------- | ----------------- | ---------------------- |
+| `apps/studio/.env.local`   | `MEDIA_S3_`     | Studio originals  | Neon read and write    |
+| `apps/studio/.env.local`   | `PUBLISH_S3_`   | Delivery releases | R2 Object Read & Write |
+| `apps/delivery/.env.local` | `MEDIA_S3_`     | Delivery releases | R2 Object Read only    |
 
 For each connection, append `ENDPOINT`, `REGION`, `BUCKET`, `ACCESS_KEY_ID` and
 `SECRET_ACCESS_KEY` to the prefix. For example, `MEDIA_S3_ENDPOINT` is the HTTPS origin
@@ -70,6 +70,34 @@ of the branch, without a bucket path. The client uses path-style requests.
 Neon credentials are branch-scoped. Write access includes deletion. Object keys such as
 `projects/<project-id>/media/<asset-uuid>` organize files, but do not enforce permissions
 between sites on a shared branch. Check project access before serving objects or signing URLs.
+
+#### Configure Cloudflare R2 for releases
+
+1. [Activate R2](https://developers.cloudflare.com/r2/get-started/) and create a private
+   Standard bucket such as `spatial-published-dev`. Choose [EU jurisdiction](https://developers.cloudflare.com/r2/reference/data-location/)
+   for EU storage. Keep the public development URL and custom domains disabled for development.
+2. Create [two R2 tokens](https://developers.cloudflare.com/r2/api/tokens/) with the permissions
+   in the table. Limit each to the release bucket. Use the S3 Access Key ID and Secret Access Key
+   shown once for each token. Neither app needs admin permissions.
+3. Stop both apps. After configuring Neon originals, supply the following setup variables
+   in a private shell or secret manager. Keep them out of source control and shell history.
+
+   | Setup variable                                             | Value                                                            |
+   | ---------------------------------------------------------- | ---------------------------------------------------------------- |
+   | `R2_ACCOUNT_ID`                                            | Cloudflare account ID                                            |
+   | `R2_BUCKET`                                                | Release bucket name                                              |
+   | `R2_JURISDICTION`                                          | `eu` for EU jurisdiction or `default` for an unrestricted bucket |
+   | `R2_PUBLISH_ACCESS_KEY_ID`, `R2_PUBLISH_SECRET_ACCESS_KEY` | Publisher's S3 keys                                              |
+   | `R2_READ_ACCESS_KEY_ID`, `R2_READ_SECRET_ACCESS_KEY`       | Reader's S3 keys                                                 |
+
+4. Run `npm run setup:r2`. It tests both stores before replacing the two release connections
+   in the existing app files. It uses S3 region `auto` and selects the endpoint for the bucket
+   jurisdiction. It does not copy files, remove existing buckets, revoke old tokens or configure
+   a CDN. Migrate existing media separately before switching. Clear the setup variables and restart.
+
+For an all-Neon setup, skip the R2 step. Configure the two release connections manually
+with a private bucket on the Delivery branch, a write-only publisher (`storage:write`) and a
+reader (`storage:read`).
 
 Run `npm run test:storage` from the repository root to verify both private buckets.
 This live test writes a small random test object to each bucket, checks partial downloads
