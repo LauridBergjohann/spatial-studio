@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parseGeneral } from '@spatial-studio/core'
+import { isProjectId, parseGeneral } from '@spatial-studio/core'
 import { generalEndpoint } from '@spatial-studio/content-api/read'
-import { releasePrefix } from '@spatial-studio/storage/releases'
 
 test('project settings validate languages and select only public fields', () => {
   const example = { name: 'Example', languages: ['en', 'de'] }
@@ -16,10 +15,10 @@ test('project settings validate languages and select only public fields', () => 
   assert.throws(() => parseGeneral({ ...example, name: ' ' }))
 })
 
-test('S3 object prefixes cannot come from arbitrary names or paths', () => {
-  assert.equal(releasePrefix('default'), 'projects/default/')
+test('project IDs cannot come from arbitrary names or paths', () => {
+  assert.ok(isProjectId('default'))
   for (const id of ['', 'site', '../default', 'default/releases', 'default%2F', 'default ']) {
-    assert.throws(() => releasePrefix(id))
+    assert.equal(isProjectId(id), false)
   }
 })
 

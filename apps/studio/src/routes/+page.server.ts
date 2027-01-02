@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit'
 import { parseGeneral } from '@spatial-studio/core'
-import { publishGeneral } from '@spatial-studio/publishing'
+import { PublicationConflict, publishGeneral } from '@spatial-studio/publishing'
 import { readPublished } from '@spatial-studio/storage/releases'
 import { draft, projects, releases, selectedProject } from '#lib/server/project'
 import type { Actions, PageServerLoad } from './$types'
@@ -9,7 +9,7 @@ export const load: PageServerLoad = async ({ url }) => {
   const id = selectedProject(url)
   const record = await draft(id)
   const live = await readPublished(releases(), id)
-  return { ...record, live: live?.project ?? null, etag: live?.etag ?? null }
+  return { ...record, live: live?.project ?? null, releaseId: live?.releaseId ?? null }
 }
 
 const conflict = () =>
@@ -44,17 +44,13 @@ export const actions = {
     const fields = await request.formData()
     const { project, revision } = await draft(id)
     if (Number(fields.get('revision')) !== revision) return conflict()
-    const reviewed = fields.get('etag')
+    const reviewed = fields.get('releaseId')
     const live = await readPublished(releases(), id)
-    if (reviewed !== (live?.etag ?? '')) return conflict()
+    if (reviewed !== (live?.releaseId ?? '')) return conflict()
     try {
-      await publishGeneral(releases(), id, project, live?.etag ?? null)
+      await publishGeneral(releases(), id, project, live?.releaseId ?? null)
     } catch (error) {
-      if (
-        error instanceof Error &&
-        ['PreconditionFailed', 'ConditionalRequestConflict'].includes(error.name)
-      )
-        return conflict()
+      if (error instanceof PublicationConflict) return conflict()
       throw error
     }
     return { message: 'Published to Spatial Delivery.' }

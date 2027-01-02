@@ -4,10 +4,11 @@ import { projectStore } from '@spatial-studio/storage/projects'
 import { releaseStore } from '@spatial-studio/storage/releases'
 
 let database: ReturnType<typeof projectStore> | undefined
-let bucket: ReturnType<typeof releaseStore> | undefined
+let publicationDatabase: ReturnType<typeof releaseStore> | undefined
 
 export const projects = () => (database ??= projectStore(process.env.DATABASE_URL))
-export const releases = () => (bucket ??= releaseStore(process.env))
+export const releases = () =>
+  (publicationDatabase ??= releaseStore(process.env.PUBLISH_DATABASE_URL))
 
 export function selectedProject(url: URL) {
   const id = url.searchParams.get('project') ?? 'default'

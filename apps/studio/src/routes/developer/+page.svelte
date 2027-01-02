@@ -21,10 +21,10 @@
   <small>HTTP {data.status} · application/json</small>
 </section>
 <p>
-  Delivery serves <code>/api/v1/content/general</code> for the project configured on the server. It returns
-  404 until the first publication.
+  Delivery serves <code>/api/v1/content/general</code> for its assigned project. The read-only database
+  role must be mapped to the same project ID. Until publication, the endpoint returns 404.
 </p>
-<p>Delivery configuration for this project</p>
+<p>Project setting for the Delivery deployment</p>
 <code>SPATIAL_PROJECT_ID={data.projectId}</code>
 
 <style>

@@ -167,7 +167,7 @@
       </dd>
     </dl>
     <input type="hidden" name="revision" value={data.revision} />
-    <input type="hidden" name="etag" value={data.etag ?? ''} />
+    <input type="hidden" name="releaseId" value={data.releaseId ?? ''} />
     <button class="primary">Publish settings</button>
   </form>
 </dialog>
