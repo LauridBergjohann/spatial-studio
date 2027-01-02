@@ -1,4 +1,4 @@
-FROM node:24-alpine AS builder
+FROM node:24-alpine AS manifests
 WORKDIR /workspace
 COPY package.json package-lock.json ./
 COPY apps/studio/package.json apps/studio/
@@ -8,6 +8,11 @@ COPY packages/content-api/package.json packages/content-api/
 COPY packages/core/package.json packages/core/
 COPY packages/publishing/package.json packages/publishing/
 COPY packages/storage/package.json packages/storage/
+
+FROM manifests AS runtime-dependencies
+RUN npm ci --omit=dev --no-fund --no-audit
+
+FROM manifests AS builder
 RUN npm ci --no-fund --no-audit
 COPY packages packages
 ARG APP
@@ -20,7 +25,7 @@ ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
 ARG APP
 COPY --from=builder /workspace/apps/${APP}/build ./build
 COPY --from=builder /workspace/apps/${APP}/package.json ./
-RUN mkdir -p /storage/drafts /storage/published && chown -R node:node /storage
+COPY --from=runtime-dependencies /workspace/node_modules ./node_modules
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s \

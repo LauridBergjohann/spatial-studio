@@ -1,6 +1,7 @@
 package-lock.json
 **/.svelte-kit/
 **/build/
+**/.vercel/
 .local/
 data/
 media/

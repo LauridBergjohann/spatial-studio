@@ -28,6 +28,17 @@ export function parseGeneral(value: unknown): General {
   if (languages.length !== value.languages.length) {
     throw new Error('Each language can only be added once.')
   }
-  // Explicitly select public fields. Never forward arbitrary file metadata.
+  // Only public fields may enter a release.
   return { name: value.name.trim(), languages }
+}
+
+export function isUuid(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value)
+  )
+}
+
+export function isProjectId(value: unknown): value is string {
+  return value === 'default' || isUuid(value)
 }

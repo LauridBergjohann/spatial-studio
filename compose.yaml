@@ -1,35 +1,104 @@
-name: spatial-studio
+name: spatial-studio-dev
+
+x-bucket: &bucket
+  S3_BUCKET: spatial-published
+  S3_ENDPOINT: http://s3:8333
+  AWS_REGION: us-east-1
 
 services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: spatial
+      POSTGRES_PASSWORD: ${LOCAL_POSTGRES_ADMIN:?Run npm run setup}
+      LOCAL_STUDIO_PASSWORD: ${LOCAL_STUDIO_PASSWORD:?Run npm run setup}
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-15432}:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./database/001-projects.sql:/docker-entrypoint-initdb.d/001-projects.sql:ro
+      - ./database/local-role.sql:/docker-entrypoint-initdb.d/002-local-role.sql:ro
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres', '-d', 'spatial']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  s3:
+    image: chrislusf/seaweedfs:4.60
+    command:
+      [
+        'mini',
+        '-dir=/data',
+        '-bucket=spatial-published',
+        '-s3.config=/etc/studio-s3.json',
+        '-master.telemetry=false'
+      ]
+    ports:
+      - '127.0.0.1:${S3_PORT:-18333}:8333'
+    configs:
+      - source: s3_auth
+        target: /etc/studio-s3.json
+    volumes:
+      - objects:/data
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8333/healthz']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
   studio:
     build:
       context: .
       args:
         APP: studio
+    depends_on:
+      postgres: { condition: service_healthy }
+      s3: { condition: service_healthy }
     ports:
       - '127.0.0.1:${STUDIO_PORT:-3000}:3000'
     environment:
+      <<: *bucket
       ORIGIN: http://127.0.0.1:${STUDIO_PORT:-3000}
-      SPATIAL_DRAFT_DIR: /storage/drafts
-      SPATIAL_PUBLISHED_DIR: /storage/published
       STUDIO_LOCAL_EDITING: 'true'
-    volumes:
-      - drafts:/storage/drafts
-      - published:/storage/published
+      DATABASE_URL: postgresql://studio:${LOCAL_STUDIO_PASSWORD:?Run npm run setup}@postgres:5432/spatial
+      AWS_ACCESS_KEY_ID: local-studio
+      AWS_SECRET_ACCESS_KEY: ${LOCAL_S3_WRITER:?Run npm run setup}
 
   delivery:
     build:
       context: .
       args:
         APP: delivery
+    depends_on:
+      s3: { condition: service_healthy }
     ports:
       - '127.0.0.1:${DELIVERY_PORT:-3001}:3000'
     environment:
-      SPATIAL_PUBLISHED_DIR: /storage/published
+      <<: *bucket
+      AWS_ACCESS_KEY_ID: local-delivery
+      AWS_SECRET_ACCESS_KEY: ${LOCAL_S3_READER:?Run npm run setup}
+      SPATIAL_PROJECT_ID: ${SPATIAL_PROJECT_ID:-default}
     read_only: true
-    volumes:
-      - published:/storage/published:ro
+
+configs:
+  s3_auth:
+    content: |
+      {
+        "identities": [
+          {
+            "name": "studio",
+            "credentials": [{"accessKey": "local-studio", "secretKey": "${LOCAL_S3_WRITER:?Run npm run setup}"}],
+            "actions": ["Read:spatial-published", "Write:spatial-published", "List:spatial-published"]
+          },
+          {
+            "name": "delivery",
+            "credentials": [{"accessKey": "local-delivery", "secretKey": "${LOCAL_S3_READER:?Run npm run setup}"}],
+            "actions": ["Read:spatial-published"]
+          }
+        ]
+      }
 
 volumes:
-  drafts:
-  published:
+  pgdata:
+  objects:

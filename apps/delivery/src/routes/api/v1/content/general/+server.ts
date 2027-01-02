@@ -1,6 +1,11 @@
 import { generalEndpoint } from '@spatial-studio/content-api/read'
-import { readPublished } from '@spatial-studio/storage/read'
+import { readPublished, releaseStore, type ReleaseStore } from '@spatial-studio/storage/releases'
 
-export const GET = generalEndpoint(() =>
-  readPublished(process.env.SPATIAL_PUBLISHED_DIR ?? '../../.local/published')
-)
+let store: ReleaseStore | undefined
+
+export const GET = generalEndpoint(async () => {
+  const id = process.env.SPATIAL_PROJECT_ID
+  if (!id) throw new Error('Delivery requires SPATIAL_PROJECT_ID.')
+  store ??= releaseStore(process.env)
+  return (await readPublished(store, id))?.project ?? null
+})

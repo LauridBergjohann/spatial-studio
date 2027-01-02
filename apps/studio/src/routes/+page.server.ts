@@ -1,53 +1,62 @@
-import { dev } from '$app/env'
-import { error, fail, type RequestEvent } from '@sveltejs/kit'
+import { fail, redirect } from '@sveltejs/kit'
 import { parseGeneral } from '@spatial-studio/core'
 import { publishGeneral } from '@spatial-studio/publishing'
-import { saveDraft } from '@spatial-studio/storage/write'
-import { draft, draftDirectory, published, publishedDirectory } from '#lib/server/project'
+import { readPublished } from '@spatial-studio/storage/releases'
+import { draft, projects, releases, selectedProject } from '#lib/server/project'
 import type { Actions, PageServerLoad } from './$types'
 
-// Local development only. Replace this gate with session checks before network access.
-function localEditing(url: URL) {
-  return (
-    (dev || process.env.STUDIO_LOCAL_EDITING === 'true') &&
-    ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
-  )
-}
-
-function requireLocalEditor({ request, url }: RequestEvent) {
-  if (!localEditing(url) || request.headers.get('origin') !== url.origin) {
-    error(403, 'Editing is only available in a local workspace.')
-  }
-}
-
 export const load: PageServerLoad = async ({ url }) => {
-  const [project, live] = await Promise.all([draft(), published()])
-  return { project, live, editable: localEditing(url) }
+  const id = selectedProject(url)
+  const record = await draft(id)
+  const live = await readPublished(releases(), id)
+  return { ...record, live: live?.project ?? null, etag: live?.etag ?? null }
 }
+
+const conflict = () =>
+  fail(409, { message: 'This project changed. Review the latest draft and release.' })
 
 export const actions = {
-  save: async (event) => {
-    requireLocalEditor(event)
-    const fields = await event.request.formData()
+  create: async ({ request }) => {
+    const fields = await request.formData()
+    let project
+    try {
+      project = parseGeneral({ name: fields.get('name'), languages: ['en'] })
+    } catch {
+      return fail(400, { message: 'Choose a name for your new project.' })
+    }
+    const id = await projects().create(project)
+    redirect(303, '/?project=' + id)
+  },
+  save: async ({ url, request }) => {
+    const id = selectedProject(url)
+    const fields = await request.formData()
     let project
     try {
       project = parseGeneral({ name: fields.get('name'), languages: fields.getAll('language') })
     } catch {
       return fail(400, { message: 'Check the project name and language codes.' })
     }
-    await saveDraft(draftDirectory, project)
+    if (!(await projects().save(id, Number(fields.get('revision')), project))) return conflict()
     return { message: 'Draft saved.' }
   },
-  publish: async (event) => {
-    requireLocalEditor(event)
-    const fields = await event.request.formData()
-    const project = await draft()
-    if (JSON.stringify(project) !== fields.get('reviewed')) {
-      return fail(409, {
-        message: 'The draft changed. Review the latest version before publishing.'
-      })
+  publish: async ({ url, request }) => {
+    const id = selectedProject(url)
+    const fields = await request.formData()
+    const { project, revision } = await draft(id)
+    if (Number(fields.get('revision')) !== revision) return conflict()
+    const reviewed = fields.get('etag')
+    const live = await readPublished(releases(), id)
+    if (reviewed !== (live?.etag ?? '')) return conflict()
+    try {
+      await publishGeneral(releases(), id, project, live?.etag ?? null)
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        ['PreconditionFailed', 'ConditionalRequestConflict'].includes(error.name)
+      )
+        return conflict()
+      throw error
     }
-    await publishGeneral(publishedDirectory, project)
     return { message: 'Published to Spatial Delivery.' }
   }
 } satisfies Actions

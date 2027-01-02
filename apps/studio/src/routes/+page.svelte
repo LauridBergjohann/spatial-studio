@@ -48,11 +48,7 @@
       <small class={['status', { live: !pending && !dirty }]}>
         {dirty ? 'Unsaved changes' : !data.live ? 'Not published' : pending ? 'Draft' : 'Published'}
       </small>
-      <button
-        class="primary"
-        disabled={!data.editable || dirty || !pending}
-        onclick={() => review.showModal()}
-      >
+      <button class="primary" disabled={dirty || !pending} onclick={() => review.showModal()}>
         <Upload size={16} />Publish
       </button>
     </div>
@@ -60,18 +56,12 @@
   <p>Manage your project settings and content languages.</p>
 </header>
 
-<form method="POST" action="?/save">
+<form method="POST" action={'?/save&project=' + data.projectId}>
+  <input type="hidden" name="revision" value={data.revision} />
   <section class="project">
     <h2>Project</h2>
     <label for="name">Project name</label>
-    <input
-      id="name"
-      name="name"
-      bind:value={name}
-      required
-      maxlength="100"
-      disabled={!data.editable}
-    />
+    <input id="name" name="name" bind:value={name} required maxlength="100" />
   </section>
 
   <section>
@@ -79,7 +69,6 @@
       <h2>Content languages</h2>
       <button
         type="button"
-        disabled={!data.editable}
         onclick={() => {
           code = ''
           issue = ''
@@ -98,7 +87,7 @@
         <small>{tag}</small>
         {#if i === 0}
           <span class="default"><Check size={14} />Default</span>
-        {:else if data.editable}
+        {:else}
           <div class="actions">
             <button
               type="button"
@@ -126,13 +115,9 @@
 
   <div class="row">
     <small role="status">
-      {!data.editable
-        ? 'Read-only workspace'
-        : dirty
-          ? 'Save the draft before publishing.'
-          : (form?.message ?? '')}
+      {dirty ? 'Save the draft before publishing.' : (form?.message ?? '')}
     </small>
-    <button class="primary" disabled={!data.editable || !dirty}>Save draft</button>
+    <button class="primary" disabled={!dirty}>Save draft</button>
   </div>
 </form>
 
@@ -159,14 +144,14 @@
 </dialog>
 
 <dialog bind:this={review} aria-labelledby="review-title">
-  <form method="POST" action="?/publish">
+  <form method="POST" action={'?/publish&project=' + data.projectId}>
     <div class="row">
       <h2 id="review-title">Review publication</h2>
       <button class="icon" type="button" aria-label="Close" onclick={() => review.close()}>
         <X size={18} />
       </button>
     </div>
-    <p>Spatial Delivery will serve these settings.</p>
+    <p>Publish these settings for {data.project.name}.</p>
     <dl>
       <dt>Project name</dt>
       <dd>
@@ -181,7 +166,8 @@
         {data.project.languages.join(', ')}
       </dd>
     </dl>
-    <input type="hidden" name="reviewed" value={JSON.stringify(data.project)} />
+    <input type="hidden" name="revision" value={data.revision} />
+    <input type="hidden" name="etag" value={data.etag ?? ''} />
     <button class="primary">Publish settings</button>
   </form>
 </dialog>

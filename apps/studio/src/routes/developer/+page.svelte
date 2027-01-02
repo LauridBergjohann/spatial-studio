@@ -21,9 +21,11 @@
   <small>HTTP {data.status} · application/json</small>
 </section>
 <p>
-  Spatial Delivery serves the same path for the latest published release. It returns 404 until the
-  first publication.
+  Delivery serves <code>/api/v1/content/general</code> for the project configured on the server. It returns
+  404 until the first publication.
 </p>
+<p>Delivery configuration for this project</p>
+<code>SPATIAL_PROJECT_ID={data.projectId}</code>
 
 <style>
   pre {

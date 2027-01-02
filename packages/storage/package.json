@@ -4,10 +4,12 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./read": "./src/read.ts",
-    "./write": "./src/write.ts"
+    "./projects": "./src/projects.ts",
+    "./releases": "./src/releases.ts"
   },
   "dependencies": {
-    "@spatial-studio/core": "*"
+    "@aws-sdk/client-s3": "^3.1200.0",
+    "@spatial-studio/core": "*",
+    "postgres": "^4.4.0"
   }
 }

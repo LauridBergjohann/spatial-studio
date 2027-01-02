@@ -1,4 +1,6 @@
 import { generalEndpoint } from '@spatial-studio/content-api/read'
-import { draft } from '#lib/server/project'
+import { draft, selectedProject } from '#lib/server/project'
+import type { RequestHandler } from './$types'
 
-export const GET = generalEndpoint(draft)
+export const GET: RequestHandler = ({ url }) =>
+  generalEndpoint(async () => (await draft(selectedProject(url))).project)()

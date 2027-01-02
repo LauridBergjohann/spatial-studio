@@ -1,13 +1,34 @@
 import { randomUUID } from 'node:crypto'
-import { join } from 'node:path'
+import { PutObjectCommand } from '@aws-sdk/client-s3'
 import { parseGeneral, type General } from '@spatial-studio/core'
-import { writeJson } from '@spatial-studio/storage/write'
+import { releasePrefix, type ReleaseStore } from '@spatial-studio/storage/releases'
 
-/** Prepare an immutable release before replacing the one shared pointer. */
-export async function publishGeneral(directory: string, draft: General) {
+export async function publishGeneral(
+  store: ReleaseStore,
+  projectId: string,
+  draft: General,
+  previousETag: string | null
+) {
   const release = randomUUID()
-  const target = join(directory, 'releases', release)
-  await writeJson(target, 'general.json', parseGeneral(draft))
-  await writeJson(directory, 'current.json', { release })
+  const prefix = releasePrefix(projectId)
+  const shared = { Bucket: store.bucket, ContentType: 'application/json' }
+  await store.client.send(
+    new PutObjectCommand({
+      ...shared,
+      Key: prefix + `releases/${release}/general.json`,
+      Body: JSON.stringify(parseGeneral(draft)),
+      IfNoneMatch: '*'
+    })
+  )
+  // A concurrent publication must not overwrite the release approved by another editor.
+  await store.client.send(
+    new PutObjectCommand({
+      ...shared,
+      Key: prefix + 'current.json',
+      Body: JSON.stringify({ release }),
+      CacheControl: 'no-store',
+      ...(previousETag ? { IfMatch: previousETag } : { IfNoneMatch: '*' })
+    })
+  )
   return release
 }
