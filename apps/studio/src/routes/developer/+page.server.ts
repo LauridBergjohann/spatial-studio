@@ -1,8 +1,11 @@
+import { dev } from '$app/env'
 import { selectedProject } from '#lib/server/project'
+import { deliveryTarget, inspectContent } from '#lib/server/explorer'
 import type { PageServerLoad } from './$types'
 
-export const load: PageServerLoad = async ({ fetch, url }) => {
-  const path = '/api/v1/content/general?project=' + selectedProject(url)
-  const response = await fetch(path)
-  return { path, status: response.status, body: await response.json() }
+export const load: PageServerLoad = ({ fetch, url, depends }) => {
+  depends('studio:content')
+  const project = selectedProject(url)
+  const delivery = deliveryTarget(project, process.env, dev && !process.env.STUDIO_ORIGIN)
+  return inspectContent(project, url, fetch, delivery)
 }

@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./read": "./src/read.ts"
+    "./read": "./src/read.ts",
+    "./openapi": "./src/openapi.ts"
   },
   "dependencies": {
     "@spatial-studio/core": "*"

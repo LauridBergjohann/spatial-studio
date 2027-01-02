@@ -12,6 +12,8 @@ services:
     environment:
       ORIGIN: http://127.0.0.1:${STUDIO_PORT:-3000}
       STUDIO_LOCAL_EDITING: 'true'
+      DELIVERY_ORIGINS: '{"default":"http://127.0.0.1:${DELIVERY_PORT:-3001}"}'
+      DELIVERY_INTERNAL_ORIGIN: http://delivery:3000
 
   delivery:
     build:

@@ -1,42 +1,381 @@
 <script lang="ts">
+  import { goto, invalidate } from '$app/navigation'
+  import { navigating } from '$app/state'
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right'
+  import Braces from '@lucide/svelte/icons/braces'
+  import Check from '@lucide/svelte/icons/check'
+  import Copy from '@lucide/svelte/icons/copy'
+  import Globe from '@lucide/svelte/icons/globe'
+  import PencilLine from '@lucide/svelte/icons/pencil-line'
+  import Play from '@lucide/svelte/icons/play'
   import type { PageProps } from './$types'
+
   let { data }: PageProps = $props()
+  let running = $state(false)
+  let copied = $state('')
+  let code = $state<HTMLElement>()
+  const busy = $derived(running || !!navigating.to)
+  const result = $derived(data.result)
+  const project = $derived(data.projects.find((p) => p.id === data.projectId))
+  function target(production: boolean, schema: boolean) {
+    return (
+      '/developer?project=' +
+      data.projectId +
+      '&environment=' +
+      (production ? 'production' : 'authoring') +
+      '&request=' +
+      (schema ? 'openapi' : 'general')
+    )
+  }
+  async function run() {
+    running = true
+    copied = ''
+    try {
+      await invalidate('studio:content')
+    } finally {
+      running = false
+    }
+  }
+  async function copy(value: string) {
+    try {
+      await navigator.clipboard.writeText(value)
+      copied = value
+      setTimeout(() => {
+        if (copied === value) copied = ''
+      }, 1800)
+    } catch {
+      if (code) window.getSelection()?.selectAllChildren(code)
+    }
+  }
 </script>
 
 <svelte:head><title>Developer · Spatial Studio</title></svelte:head>
+
 <header>
   <h1>Developer</h1>
-  <p>Inspect the saved draft through the Studio content API.</p>
-</header>
-<section>
-  <div class="row">
-    <h2>General settings</h2>
-    <a class="button" href={data.path} target="_blank" rel="noreferrer">
-      Open JSON <ArrowUpRight size={16} />
+  <p>Test the Content API for <strong>{project?.name}</strong>.</p>
+  <div
+    class={['environment', { production: data.production }]}
+    role="group"
+    aria-label="Environment"
+  >
+    <a
+      href={target(false, data.schema)}
+      aria-current={!data.production ? 'true' : undefined}
+      data-sveltekit-reset="false"
+    >
+      <PencilLine size={16} />Authoring
+    </a>
+    <a
+      href={target(true, data.schema)}
+      aria-current={data.production ? 'true' : undefined}
+      data-sveltekit-reset="false"
+    >
+      <Globe size={16} />Production
     </a>
   </div>
-  <p><code>GET {data.path}</code></p>
-  <pre>{JSON.stringify(data.body, null, 2)}</pre>
-  <small>HTTP {data.status} · application/json</small>
+</header>
+
+<section class="console" aria-busy={busy}>
+  <div class="request">
+    <div class="row">
+      <h2>Request</h2>
+      <select
+        aria-label="Endpoint"
+        value={data.schema ? 'openapi' : 'general'}
+        onchange={(e) =>
+          goto(target(data.production, e.currentTarget.value === 'openapi'), { reset: false })}
+      >
+        <option value="general">General settings</option>
+        <option value="openapi">OpenAPI document</option>
+      </select>
+    </div>
+    <p>
+      {data.production ? 'Spatial Delivery · Published content' : 'Spatial Studio · Saved drafts'}
+    </p>
+    {#if data.requestUrl}
+      <div class="send">
+        <div class="address"><b>GET</b><code>{data.requestUrl}</code></div>
+        <button class="primary" onclick={run} disabled={busy}>
+          <Play size={15} />{busy ? 'Sending…' : 'Send request'}
+        </button>
+      </div>
+    {:else}
+      <p role="status">
+        No Delivery endpoint is configured for this project. Set its URL in <code>
+          DELIVERY_ORIGINS
+        </code> on the Studio server.
+      </p>
+    {/if}
+  </div>
+
+  {#if result}
+    <div class="response" aria-live="polite">
+      {#if 'error' in result}
+        <p role="alert">{result.error}</p>
+      {:else}
+        <div class="row">
+          <div class="metrics">
+            <h2>Response</h2>
+            <strong class={['status', { bad: result.status >= 400 }]}>HTTP {result.status}</strong>
+            <small>{result.ms} ms</small>
+          </div>
+          <div class="tools">
+            <button
+              class="icon"
+              onclick={() => copy(result.json)}
+              title="Copy response"
+              aria-label="Copy response"
+            >
+              {#if copied === result.json}<Check size={17} />Copied{:else}<Copy
+                  size={17}
+                />Copy{/if}
+            </button>
+            {#if data.requestUrl}
+              <a href={data.requestUrl} target="_blank" rel="noreferrer">
+                Open JSON <ArrowUpRight size={16} />
+              </a>
+            {/if}
+          </div>
+        </div>
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex (Long responses must be keyboard scrollable.) -->
+        <pre role="region" tabindex="0" aria-label="Response body"><code bind:this={code}
+            >{result.json}</code
+          ></pre>
+        <div class="row details">
+          <small>{result.type ?? 'Unknown content type'}</small>
+          {#if result.release}<small>Release <code>{result.release}</code></small>{/if}
+        </div>
+      {/if}
+    </div>
+  {/if}
 </section>
-<p>
-  Delivery serves <code>/api/v1/content/general</code> for its assigned project. The read-only database
-  role must be mapped to the same project ID. Until publication, the endpoint returns 404.
-</p>
-<p>Project setting for the Delivery deployment</p>
-<code>SPATIAL_PROJECT_ID={data.projectId}</code>
+<section class="docs">
+  <h2>OpenAPI</h2>
+  <div class="links">
+    <a href={data.studioSpec} target="_blank" rel="noreferrer">
+      <Braces size={18} /><span>Spatial Studio<small>Authoring · JSON</small></span><ArrowUpRight
+        size={16}
+      />
+    </a>
+    {#if data.deliverySpec}
+      <a href={data.deliverySpec} target="_blank" rel="noreferrer">
+        <Braces size={18} /><span>
+          Spatial Delivery<small>Production · JSON</small>
+        </span><ArrowUpRight size={16} />
+      </a>
+    {:else}
+      <small>Production OpenAPI requires a Delivery endpoint.</small>
+    {/if}
+  </div>
+</section>
 
 <style>
-  pre {
-    background: #10283a;
-    color: #cefcf4;
-    line-height: 1.65;
-    padding: 22px;
+  header p {
+    overflow-wrap: anywhere;
+  }
+  header {
+    margin-bottom: 20px;
+  }
+  .environment,
+  .environment a,
+  .tools,
+  .tools a,
+  .metrics,
+  .send,
+  .address,
+  .links a {
+    display: flex;
+    align-items: center;
+  }
+  .environment {
+    padding: 4px;
+    position: relative;
+    background: #e6edf2;
+    border-radius: 11px;
+    width: min(360px, 100%);
+    margin: 24px auto 0;
+  }
+  .environment::before {
+    content: '';
+    position: absolute;
+    inset: 4px auto 4px 4px;
+    width: calc(50% - 4px);
     border-radius: 8px;
-    overflow-x: auto;
+    background: white;
+    box-shadow: 0 1px 5px #16334520;
+    transition: transform 0.18s ease-out;
+  }
+  .environment.production::before {
+    transform: translateX(100%);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .environment::before {
+      transition: none;
+    }
+  }
+  .environment a {
+    position: relative;
+    flex: 1;
+    justify-content: center;
+    gap: 8px;
+    font-weight: 580;
+    padding: 11px 0;
+    color: #51667a;
+    border-radius: 8px;
+  }
+  .environment [aria-current] {
+    color: var(--teal);
+  }
+  .console {
+    padding: 0;
+  }
+  .request,
+  .response {
+    padding: 22px 26px;
+  }
+  select {
+    font: inherit;
+    font-size: 13px;
+    font-weight: 550;
+    color: inherit;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: white;
+    cursor: pointer;
+  }
+  .request p {
+    font-size: 13px;
+    margin: 2px 0 16px;
+  }
+  .send {
+    gap: 12px;
+    align-items: stretch;
+  }
+  .address {
+    gap: 12px;
+    border: 1px solid var(--border);
+    padding: 11px 12px;
+    border-radius: 7px;
+    flex: 1;
+    min-width: 0;
+    background: #f7fafb;
+  }
+  .address b {
+    font-size: 12px;
+    color: #007672;
   }
   code {
+    font:
+      13px/1.65 ui-monospace,
+      Consolas,
+      monospace;
     overflow-wrap: anywhere;
+  }
+  .response {
+    border-top: 1px solid var(--border);
+  }
+  .response p {
+    margin: 0;
+  }
+  .metrics,
+  .tools {
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .tools a,
+  .tools button {
+    font-size: 13px;
+    color: var(--teal);
+    font-weight: 560;
+    gap: 6px;
+    box-shadow: none;
+  }
+  .status {
+    font-size: 12px;
+    color: #07695d;
+    background: #def6ef;
+    padding: 5px 9px;
+    border-radius: 6px;
+    font-weight: 600;
+  }
+  .bad {
+    color: #94372d;
+    background: #fce7e5;
+  }
+  pre {
+    margin: 14px 0 10px;
+    background: #10283a;
+    color: #cefcf4;
+    max-height: 420px;
+    padding: 20px 22px;
+    border-radius: 8px;
+    overflow: auto;
+    white-space: pre-wrap;
+  }
+  .details small,
+  .details code {
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+  .docs {
+    padding: 22px 26px;
+  }
+  .links {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 16px;
+    align-items: center;
+  }
+  .links a {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    gap: 14px;
+    padding: 14px;
+    color: var(--teal);
+  }
+  .links a:hover {
+    background: #f4faf9;
+    border-color: #94c8c3;
+  }
+  .links span {
+    flex: 1;
+    font-weight: 580;
+    color: #12263b;
+  }
+  .links small {
+    display: block;
+    font-weight: 430;
+    margin-top: 3px;
+  }
+  @media (max-width: 750px) {
+    .send {
+      flex-direction: column;
+    }
+    .send button {
+      justify-content: center;
+    }
+    .links {
+      grid-template-columns: 1fr;
+    }
+    .row {
+      flex-wrap: wrap;
+    }
+    .request,
+    .response,
+    .docs {
+      padding: 18px;
+    }
+    .tools button {
+      padding-left: 0;
+    }
+    .request p {
+      margin-top: 10px;
+    }
+    .environment a {
+      font-size: 13px;
+    }
   }
 </style>

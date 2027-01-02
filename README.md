@@ -132,6 +132,26 @@ Run `npm run test:storage` from the repository root to verify both private bucke
 This live test writes a small random test object to each bucket, checks partial downloads
 and denied access, then removes the objects and checks that they are gone.
 
+## Test the Content APIs
+
+Open **Developer** in Studio. Select **Authoring** for saved drafts or **Production** for the
+published release. Changing the environment or endpoint makes a new GET request. **Send request**
+repeats it and shows the HTTP status, server-side duration and response body. The production
+response includes the active release ID when the project has been published.
+
+- [Studio OpenAPI](http://127.0.0.1:5173/api/v1/content/openapi.json) uses the Studio session and
+  supports the `project` query parameter.
+- [Delivery OpenAPI](http://127.0.0.1:5174/api/v1/content/openapi.json) describes the read-only
+  endpoint for the project bound to that deployment.
+
+Local development maps `default` to the Delivery app on port 5174. For a deployment, set
+`DELIVERY_ORIGINS` on Studio to a JSON object mapping each project ID to its public HTTPS origin,
+for example `{"default":"https://content.example.org"}`. Add one entry per additional project.
+Studio only sends requests to configured services, without Studio cookies. Delivery reports
+`X-Spatial-Project` and `X-Spatial-Release` on successful reads. Studio rejects a mismatched
+project. Compose uses `DELIVERY_INTERNAL_ORIGIN` for the default project's server-to-server
+request and the public origin for browser links.
+
 ## Try a publication
 
 1. Under **General**, edit the default project and save a draft. Open **Developer** to inspect
@@ -148,6 +168,17 @@ The [Delivery schema](database/001-delivery.sql) stores immutable snapshots and 
 release pointer per site. The publisher inserts the approved snapshot and conditionally switches
 the pointer in one transaction on Delivery. An outdated pointer causes a rollback.
 Only public fields enter a release. The reader can query only the current view.
+
+In the Delivery database, select the `delivery` schema. The `delivery.current_general` view
+filters by login and normally returns no rows to the database owner. As the owner, inspect the
+current publication directly in the SQL editor with this read-only query.
+
+```sql
+SELECT r.project_id, r.id AS release_id, r.published_at, r.general -> 'languages' AS languages
+FROM delivery.live AS l
+JOIN delivery.releases AS r ON r.project_id = l.project_id AND r.id = l.release_id
+WHERE l.project_id = 'default';
+```
 
 For each additional Delivery deployment, provision a separate restricted SQL login on the Delivery
 project. Grant it USAGE on the delivery schema and SELECT on delivery.current_general.

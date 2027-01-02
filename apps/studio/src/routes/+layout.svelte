@@ -61,7 +61,10 @@
           aria-label="Current project"
           value={data.projectId}
           onchange={(e) => {
-            window.location.assign(page.url.pathname + '?project=' + e.currentTarget.value)
+            const target = new URL(page.url.pathname, page.url.origin)
+            if (page.url.pathname === '/developer') target.search = page.url.search
+            target.searchParams.set('project', e.currentTarget.value)
+            window.location.assign(target)
           }}
         >
           {#each data.projects as project}

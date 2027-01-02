@@ -3,9 +3,13 @@ import { readPublished, releaseStore, type ReleaseStore } from '@spatial-studio/
 
 let store: ReleaseStore | undefined
 
-export const GET = generalEndpoint(async () => {
+export async function GET() {
   const id = process.env.SPATIAL_PROJECT_ID
   if (!id) throw new Error('Delivery requires SPATIAL_PROJECT_ID.')
   store ??= releaseStore(process.env.DATABASE_URL)
-  return (await readPublished(store, id))?.project ?? null
-})
+  const release = await readPublished(store, id)
+  const response = await generalEndpoint(async () => release?.project ?? null)()
+  response.headers.set('X-Spatial-Project', id)
+  if (release) response.headers.set('X-Spatial-Release', release.releaseId)
+  return response
+}
