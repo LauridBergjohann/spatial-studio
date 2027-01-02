@@ -138,7 +138,7 @@
             value="video"
           >
             Videos
-          </option>
+          </option><option value="audio">Audio</option>
         </select>
         <label class="expand">
           <input

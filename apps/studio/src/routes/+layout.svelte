@@ -64,7 +64,7 @@
           value={data.projectId}
           onchange={(e) => {
             const target = new URL(
-              page.url.pathname === '/media/video' ? '/media' : page.url.pathname,
+              page.url.pathname.startsWith('/media/') ? '/media' : page.url.pathname,
               page.url.origin
             )
             if (page.url.pathname === '/developer') target.search = page.url.search

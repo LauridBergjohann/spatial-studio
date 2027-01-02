@@ -1,3 +1,4 @@
+import type { StudioAudio } from '@spatial-studio/core/tracks'
 import type { StudioVideo } from '@spatial-studio/core/videos'
 import type { StudioImage } from '@spatial-studio/core/images'
 import postgres from 'postgres'
@@ -13,14 +14,21 @@ export type ReleaseStore = ReturnType<typeof releaseStore>
 export async function publishedLibrary(sql: ReleaseStore, id: string) {
   if (!isProjectId(id)) throw new Error('Invalid project ID.')
   const [row] = await sql<
-    { id: string; general: unknown; images: StudioImage[]; videos: StudioVideo[] }[]
+    {
+      id: string
+      general: unknown
+      images: StudioImage[]
+      videos: StudioVideo[]
+      audio: StudioAudio[]
+    }[]
   >`
- SELECT id,general,images,videos FROM delivery.current_media WHERE project_id=${id}`
+ SELECT id,general,images,videos,audio FROM delivery.current_media WHERE project_id=${id}`
   return row
     ? {
         project: parseGeneral(row.general),
         images: row.images,
         videos: row.videos,
+        audio: row.audio,
         releaseId: row.id
       }
     : null

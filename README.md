@@ -2,7 +2,7 @@
 
 A headless CMS for websites and spatial content. This development branch supports multiple
 projects, names, content languages, draft editing, reviewable releases and invite-only Studio
-accounts. The media library supports localized images and videos. Audio and analytics are pending.
+accounts. The media library supports localized images, videos and audio. Analytics is pending.
 
 ## Cloud development
 
@@ -86,8 +86,9 @@ and writes originals and published files using separate credentials. Delivery ca
 the published bucket. Existing installations must apply [003-studio-images.sql](database/003-studio-images.sql)
 to Studio and [002-delivery-images.sql](database/002-delivery-images.sql) to Delivery once as
 the respective owners. For video support, then run [004-studio-videos.sql](database/004-studio-videos.sql)
-in Studio and [003-delivery-videos.sql](database/003-delivery-videos.sql) in Delivery. Fresh
-installations include these migrations. Existing releases start with an empty video library.
+in Studio and [003-delivery-videos.sql](database/003-delivery-videos.sql) in Delivery. For audio, follow with [005-studio-audio.sql](database/005-studio-audio.sql)
+in Studio and [004-delivery-audio.sql](database/004-delivery-audio.sql) in Delivery. Fresh
+installations include these migrations. Existing releases start with empty lists for new media types.
 
 | App environment file       | Variable prefix | Target            | Access                 |
 | -------------------------- | --------------- | ----------------- | ---------------------- |
@@ -165,10 +166,23 @@ different file or YouTube source with its own timeline. For a localized file vid
 `asset.chapters` to Page Sections' `VideoChaptersSection` together with the selected file,
 localized poster and label. The section controls presentation and playback.
 
+## Audio library
+
+Use **Media → Add audio** to upload MP3, M4A, WAV, Ogg or FLAC files. Enter a name, preview
+the recording, then save the draft. Studio reads the audio track and records its codec, sample
+rate in Hz, channel count, duration in seconds, approximate bitrate in bits per second and file
+size in bytes. Files retain their original encoding. Browser playback depends on codec support.
+
+Supply up to 12 variants per language and 128 MiB per save. Use the same recording for all
+variants in one language. Their durations must match within half a second. To replace a variant,
+mark the old one for removal and select its replacement before saving. Add optional chapters
+starting at zero. Translate the title, description and chapter labels independently, or uncheck
+**Use the default recording and chapter times** to upload another recording with its own timeline.
+
 ## Review and publish
 
 Open **Publish** to compare saved changes with the active release. Expand an item to see
-production and draft values. Select project settings, images and videos individually or
+production and draft values. Select project settings, images, videos and audio individually or
 together. Confirm **Publish selected** to activate a new snapshot. The first release needs
 project settings. Keep changes to a default language together with the related media.
 Poster references and translations must be valid in the resulting snapshot.
@@ -183,6 +197,7 @@ There is no physical garbage collection of old or abandoned objects yet. Keep bo
 private. The app serves files directly, without CDN setup or automatic transcoding.
 
 - `GET /api/v1/content/media?type=image&search=forest&tag=hero&limit=20&offset=0` lists images.
+- `GET /api/v1/content/media?type=audio&lang=de` returns audio with localized chapters and file URLs.
 - `GET /api/v1/content/media?type=video&lang=de&expand=poster` returns videos with localized posters.
 - `GET /api/v1/content/media/{id}` returns the default and all stored translations.
 - Add `lang=de` to a list or detail request to resolve text and assets for a project language.

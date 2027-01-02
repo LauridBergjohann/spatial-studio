@@ -61,8 +61,8 @@ const clip: StudioVideo = {
   },
   localizations: {}
 }
-const draft: Snapshot = { project, images: [image], videos: [clip] }
-const empty: Snapshot = { project, images: [], videos: [] }
+const draft: Snapshot = { project, audio: [], images: [image], videos: [clip] }
+const empty: Snapshot = { project, audio: [], images: [], videos: [] }
 function form(lang = 'en') {
   const f = new FormData()
   for (const [key, value] of Object.entries({

@@ -43,29 +43,14 @@ export const actions = {
     let release: string | undefined
     try {
       const next = selection(draft, live, keys, discard)
-      if (!discard)
-        await copyMedia(
-          id,
-          next.images,
-          live?.images ?? [],
-          process.env,
-          next.videos,
-          live?.videos ?? []
-        )
+      if (!discard) await copyMedia(id, next, live, process.env)
       const ok = await projects().review(id, draft.revision, actor, keys, async () => {
         if (discard) {
           const check = await publishedLibrary(releases(), id)
           if ((check?.releaseId ?? null) !== previous) throw new PublicationConflict()
           return next
         }
-        release = await publishRelease(
-          releases(),
-          id,
-          next.project,
-          previous,
-          next.images,
-          next.videos
-        )
+        release = await publishRelease(releases(), id, next.project, previous, next)
         return null
       })
       if (!ok) return conflict()

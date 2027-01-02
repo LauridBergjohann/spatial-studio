@@ -89,7 +89,12 @@ test('localized text inherits independently, empty alt survives and localized mo
   assert.equal(imageChanges([image], [])[0].kind, 'Added')
   assert.equal(imageChanges([], [image])[0].kind, 'Removed')
   assert.deepEqual(imageChanges([image], [image]), [])
-  await copyMedia('default', [image], [localized], {})
+  await copyMedia(
+    'default',
+    { images: [image], videos: [], audio: [] },
+    { images: [localized], videos: [], audio: [] },
+    {}
+  )
 })
 
 test('API returns scoped file links, filters and release metadata and checks membership before storage access', async () => {

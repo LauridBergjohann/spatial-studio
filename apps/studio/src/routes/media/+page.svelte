@@ -2,7 +2,9 @@
   import { page } from '$app/state'
   import { filePath } from '@spatial-studio/content-api/images'
   import { matchesImage, variants } from '@spatial-studio/core/images'
-  import { matchesVideo, videoFiles } from '@spatial-studio/core/videos'
+  import { audioFiles, matchesTrack } from '@spatial-studio/core/tracks'
+  import AudioLines from '@lucide/svelte/icons/audio-lines'
+  import { videoFiles } from '@spatial-studio/core/videos'
   import Plus from '@lucide/svelte/icons/plus'
   import Search from '@lucide/svelte/icons/search'
   import Images from '@lucide/svelte/icons/images'
@@ -14,28 +16,36 @@
   let query = $state('')
   let tag = $state('')
   const home = $derived('/media?project=' + data.projectId)
+  const audioHome = $derived('/media/audio?project=' + data.projectId)
   const videoHome = $derived('/media/video?project=' + data.projectId)
   const type = $derived(page.url.searchParams.get('type') ?? 'all')
   const items = $derived(
-    [...data.images, ...data.videos].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    [...data.images, ...data.videos, ...data.audio].sort((a, b) =>
+      b.updatedAt.localeCompare(a.updatedAt)
+    )
   )
   const results = $derived(
     items
       .filter(
         (i) =>
           (type === 'all' || i.type === type) &&
-          (i.type === 'image' ? matchesImage(i, query, tag) : matchesVideo(i, query, tag))
+          (i.type === 'image' ? matchesImage(i, query, tag) : matchesTrack(i, query, tag))
       )
       .map((item) => {
         const poster = item.type === 'video' ? item.default.asset.poster?.id : undefined
         const asset = (item.type === 'image' ? item : data.images.find((i) => i.id === poster))
           ?.default.asset
         const smallest = asset?.variants.reduce((a, b) => (a.size < b.size ? a : b))
-        const count = item.type === 'image' ? variants(item).length : videoFiles(item).length
+        const count =
+          item.type === 'image'
+            ? variants(item).length
+            : item.type === 'audio'
+              ? audioFiles(item).length
+              : videoFiles(item).length
         const description =
           item.type === 'video' && item.default.asset.source === 'youtube'
             ? 'YouTube'
-            : (item.type === 'image' ? 'Image' : 'Video') +
+            : (item.type === 'image' ? 'Image' : item.type === 'audio' ? 'Audio' : 'Video') +
               ' · ' +
               count +
               (count === 1 ? ' file' : ' files')
@@ -63,11 +73,12 @@
     <div class="row">
       <h1>Media</h1>
       <div class="actions">
+        <a class="button" href={audioHome}><Plus size={16} />Add audio</a>
         <a class="button" href={videoHome}><Plus size={16} />Add video</a>
         <a class="button create" href={home + '&image=new'}><Plus size={16} />Add image</a>
       </div>
     </div>
-    <p>Manage images, videos, file variants and translations.</p>
+    <p>Manage images, videos, audio files and translations.</p>
   </header>
   {#if data.changes.length}
     <a class="review row" href={'/publish?project=' + data.projectId}>
@@ -79,7 +90,7 @@
   {#if items.length}
     <div class="row tools">
       <div class="tabs">
-        {#each [['all', 'All'], ['image', 'Images'], ['video', 'Videos']] as tab}
+        {#each [['all', 'All'], ['image', 'Images'], ['video', 'Videos'], ['audio', 'Audio']] as tab}
           <a aria-current={type === tab[0] ? 'page' : undefined} href={home + '&type=' + tab[0]}>
             {tab[1]}
           </a>
@@ -103,7 +114,9 @@
       {#each results as { item, smallest, description, position } (item.id)}
         <a
           class="card"
-          href={item.type === 'image' ? home + '&image=' + item.id : videoHome + '&id=' + item.id}
+          href={item.type === 'image'
+            ? home + '&image=' + item.id
+            : (item.type === 'audio' ? audioHome : videoHome) + '&id=' + item.id}
         >
           <div class="thumb">
             {#if smallest}<img
@@ -112,6 +125,14 @@
                 alt=""
                 style:object-position={position}
               />{/if}
+            {#if item.type === 'audio'}<div class="recording">
+                <AudioLines size={44} strokeWidth={1.5} />
+                <span class="time">
+                  {Math.floor(item.default.asset.duration / 60)}:{String(
+                    Math.floor(item.default.asset.duration % 60)
+                  ).padStart(2, '0')}
+                </span>
+              </div>{/if}
             {#if item.type === 'video'}<span><Play size={19} /></span>{/if}
           </div>
           <div class="details">
@@ -129,12 +150,17 @@
     <section class="empty">
       <div><Images size={32} /></div>
       <h2>Start your media library</h2>
-      <p>Add an image, upload a video or link a YouTube video.</p>
+      <p>Add an image, video or audio recording.</p>
     </section>
   {/if}
 {/if}
 
 <style>
+  header .row,
+  header .actions,
+  .tabs {
+    flex-wrap: wrap;
+  }
   .tabs {
     display: flex;
     margin-right: auto;
@@ -158,7 +184,17 @@
     aspect-ratio: 3/2;
     background: linear-gradient(130deg, #163d55, #087f7e);
   }
-  .thumb span {
+  .recording {
+    display: grid;
+    place-items: center;
+    gap: 8px;
+    color: white;
+  }
+  .time {
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .thumb > span {
     position: absolute;
     background: #0a233adb;
     color: white;
@@ -172,6 +208,16 @@
   .thumb img {
     position: absolute;
     height: 100%;
+  }
+  @media (max-width: 500px) {
+    header .actions .button {
+      font-size: 12px;
+      padding: 8px;
+      gap: 4px;
+    }
+    .tabs a {
+      padding: 9px 8px;
+    }
   }
   @media (max-width: 420px) {
     header .actions {

@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { enhance } from '$app/forms'
   import { page } from '$app/state'
   import { beforeNavigate } from '$app/navigation'
   import { resolveImage } from '@spatial-studio/core/images'
-  import { videoFields, youtubeId } from '@spatial-studio/core/videos'
+  import { trackFields } from '@spatial-studio/core/tracks'
+  import { youtubeId } from '@spatial-studio/core/videos'
   import { filePath } from '@spatial-studio/content-api/images'
   import ArrowLeft from '@lucide/svelte/icons/arrow-left'
   import Trash from '@lucide/svelte/icons/trash-2'
@@ -13,17 +14,26 @@
   import Play from '@lucide/svelte/icons/play'
   import type { PageData } from './$types'
   let { data, message }: { data: PageData; message?: string } = $props()
-  const { video, revision, language, languages, projectId, images } = untrack(() => data)
+  const {
+    item: media,
+    kind: mediaType,
+    revision,
+    language,
+    languages,
+    projectId,
+    images
+  } = untrack(() => data)
+  const audio = mediaType === 'audio'
   const primary = language === languages[0]
-  const local = primary ? video?.default : video?.localizations[language]
+  const local = primary ? media?.default : media?.localizations[language]
   const asset = local?.asset
   const home = '/media?project=' + projectId
-  let name = $state(video?.name ?? '')
+  let name = $state(media?.name ?? '')
   let inherit = $state(!primary && !asset)
-  let overrides = $state(videoFields.filter((key) => local?.[key] !== undefined))
+  let overrides = $state(trackFields.filter((key) => local?.[key] !== undefined))
   let source = $state(asset?.source ?? 'file')
   let youtube = $state(asset?.source === 'youtube' ? asset.youtubeId : '')
-  let poster = $state(asset?.poster?.id ?? '')
+  let poster = $state(asset && 'poster' in asset ? (asset.poster?.id ?? '') : '')
   let files = $state<FileList>()
   let preview = $state('')
   let selectedFile = $state('')
@@ -31,13 +41,32 @@
   let chapters = $state(
     asset?.chapters.map((c, index) => ({ index, start: c.start, label: c.label })) ?? []
   )
-  let player = $state<HTMLVideoElement>()
+  let player = $state<HTMLMediaElement>()
+  let playbackError = $state('')
+  async function playVariant(id: string) {
+    selectedFile = id
+    await tick()
+    const current = player
+    if (!current) return
+    const url = current.src
+    try {
+      await current.play()
+    } catch (e) {
+      if (current.src === url && !(e instanceof DOMException && e.name === 'AbortError'))
+        playbackError = url
+    }
+  }
   let confirmDelete = $state<HTMLDialogElement>()
   let busy = $state(false)
   let dirty = $state(false)
-  const active = $derived(inherit ? video?.default.asset : asset)
+  const active = $derived(inherit ? media?.default.asset : asset)
   const kind = $derived(inherit ? active?.source : source)
-  const posterImage = $derived(images.find((i) => i.id === (inherit ? active?.poster?.id : poster)))
+  const posterImage = $derived(
+    images.find(
+      (i) =>
+        i.id === (inherit ? (active && 'poster' in active ? active.poster?.id : undefined) : poster)
+    )
+  )
   const posterUrl = $derived(
     posterImage
       ? filePath(resolveImage(posterImage, language, languages[0]).asset.variants[0].id, projectId)
@@ -64,7 +93,7 @@
     }
   })
   beforeNavigate(({ cancel }) => {
-    if (dirty && !busy && !confirm('Discard unsaved video changes?')) cancel()
+    if (dirty && !busy && !confirm('Discard unsaved ' + mediaType + ' changes?')) cancel()
   })
   function add() {
     const end = chapters.at(-1)?.start ?? -1
@@ -75,18 +104,20 @@
 </script>
 
 <header>
-  <a class="back" href={home + '&type=video'}><ArrowLeft size={16} />Videos</a>
+  <a class="back" href={home + '&type=' + mediaType}>
+    <ArrowLeft size={16} />{audio ? 'Audio' : 'Videos'}
+  </a>
   <div class="row">
-    <h1>{video ? 'Edit video' : 'Add video'}</h1>
-    {#if video}<a
+    <h1>{media ? 'Edit ' : 'Add '}{mediaType}</h1>
+    {#if media}<a
         class="button"
         href={'/developer?project=' +
           projectId +
           '&request=media&id=' +
-          video.id +
+          media.id +
           '&lang=' +
           language +
-          '&expand=poster'}
+          (audio ? '' : '&expand=poster')}
       >
         View API
       </a>{/if}
@@ -112,12 +143,12 @@
     return () => action.destroy()
   }}
 >
-  <input type="hidden" name="videoId" value={video?.id ?? 'new'} />
+  <input type="hidden" name="mediaId" value={media?.id ?? 'new'} />
   <input type="hidden" name="lang" value={language} />
   <input type="hidden" name="revision" value={revision} />
   <section>
     <div class="row">
-      <h2>Video details</h2>
+      <h2>{audio ? 'Audio' : 'Video'} details</h2>
       <small>All languages</small>
     </div>
     <div class="pair">
@@ -126,24 +157,24 @@
         Tags<input
           name="tags"
           maxlength="1000"
-          value={video?.tags.join(', ') ?? ''}
-          placeholder="Tour, product"
+          value={media?.tags.join(', ') ?? ''}
+          placeholder={audio ? 'Interview, podcast' : 'Tour, product'}
         />
       </label>
     </div>
-    <details open={!!video?.license || !!video?.credit}>
+    <details open={!!media?.license || !!media?.credit}>
       <summary>Credit and license</summary>
-      <label>Credit<input name="credit" maxlength="200" value={video?.credit ?? ''} /></label>
+      <label>Credit<input name="credit" maxlength="200" value={media?.credit ?? ''} /></label>
       <div class="pair">
         <label>
-          License<input name="license" maxlength="200" value={video?.license?.name ?? ''} />
+          License<input name="license" maxlength="200" value={media?.license?.name ?? ''} />
         </label>
         <label>
           License URL<input
             name="licenseUrl"
             maxlength="2048"
             type="url"
-            value={video?.license?.url ?? ''}
+            value={media?.license?.url ?? ''}
           />
         </label>
       </div>
@@ -152,11 +183,18 @@
   <section>
     <div class="row">
       <h2>Source and text</h2>
-      {#if video}<div class="langs">
+      {#if media}<div class="langs">
           {#each languages as lang, i}
             <a
               aria-current={lang === language ? 'page' : undefined}
-              href={home.replace('/media?', '/media/video?') + '&id=' + video.id + '&lang=' + lang}
+              href={'/media/' +
+                mediaType +
+                '?project=' +
+                projectId +
+                '&id=' +
+                media.id +
+                '&lang=' +
+                lang}
             >
               {lang}{i === 0 ? ' · Default' : ''}
             </a>
@@ -164,15 +202,16 @@
         </div>{:else}<small>{language} · Default</small>{/if}
     </div>
     {#if !primary}<label class="inline">
-        <input name="inheritAsset" type="checkbox" bind:checked={inherit} />Use the default source,
-        poster and chapter times
+        <input name="inheritAsset" type="checkbox" bind:checked={inherit} />{audio
+          ? 'Use the default recording and chapter times'
+          : 'Use the default source, poster and chapter times'}
       </label>
-    {:else if !video && languages.length > 1}<p>
+    {:else if !media && languages.length > 1}<p>
         Save the default version to add translations or a separate cut for each language.
       </p>{/if}
     <div class="pair body">
       <div>
-        {#if !inherit}
+        {#if !inherit && !audio}
           <div class="switch">
             {#each ['file', 'youtube'] as option}
               <label>
@@ -185,7 +224,20 @@
           </div>
         {/if}
         {#if kind === 'file'}
-          {#if src}
+          {#if src && audio}
+            <audio
+              controls
+              preload="metadata"
+              aria-label="Audio preview"
+              {src}
+              bind:this={player}
+              onerror={(e) => (playbackError = e.currentTarget.src)}
+              onplaying={() => (playbackError = '')}
+            ></audio>
+            {#if playbackError === src}<small role="alert">
+                This recording could not be played. Try another format.
+              </small>{/if}
+          {:else if src}
             <!-- svelte-ignore a11y_media_has_caption (Private preview of user-supplied media.) -->
             <video
               controls
@@ -200,25 +252,50 @@
             <label class="upload">
               <Upload size={19} />{files?.length
                 ? files.length + ' selected · Change files'
-                : 'Choose video files'}
-              <input type="file" name="files" multiple accept="video/mp4,video/webm" bind:files />
+                : audio
+                  ? 'Choose audio files'
+                  : 'Choose video files'}
+              <input
+                type="file"
+                name="files"
+                multiple
+                accept={audio
+                  ? 'audio/mpeg,audio/mp4,audio/wav,audio/ogg,audio/flac,.mp3,.m4a,.flac,.wav,.ogg,.opus'
+                  : 'video/mp4,video/webm'}
+                bind:files
+              />
             </label>
-            <small>MP4 or WebM · 128 MB per save. Use the same cut for each resolution.</small>
+            <small>
+              {audio
+                ? 'MP3, M4A, WAV, Ogg or FLAC · 128 MB per save. Use the same recording for all formats.'
+                : 'MP4 or WebM · 128 MB per save. Use the same cut for each resolution.'}
+            </small>
             {#each Array.from(files ?? []) as f}<div class="file">
                 {f.name} · {(f.size / 1048576).toFixed(2)} MB
               </div>{/each}
           {/if}
           {#each variants as item}
-            <div class="file">
+            <div class={{ file: true, recording: audio }}>
               <button
                 type="button"
-                disabled={!!preview && !inherit}
-                onclick={() => (selectedFile = item.id)}
+                aria-current={file?.id === item.id && (inherit || !preview) ? 'true' : undefined}
+                disabled={!inherit && (!!preview || removed.includes(item.id))}
+                onclick={() => playVariant(item.id)}
               >
-                <Play size={14} />{item.width} × {item.height} · {item.mimeType
-                  .slice(6)
-                  .toUpperCase()}
+                <Play size={14} />{#if 'channels' in item}{item.mimeType === 'audio/mpeg'
+                    ? 'MP3'
+                    : item.mimeType === 'audio/mp4'
+                      ? 'M4A'
+                      : item.mimeType.slice(6).toUpperCase()} · {Math.round(item.bitrate / 1000)} kbps{:else}{item.width}
+                  × {item.height} · {item.mimeType.slice(6).toUpperCase()}{/if}
               </button>
+              {#if 'channels' in item}<small>
+                  {item.sampleRate / 1000} kHz · {item.channels === 1
+                    ? 'Mono'
+                    : item.channels === 2
+                      ? 'Stereo'
+                      : item.channels + ' channels'}
+                </small>{/if}
               <small>{item.duration.toFixed(2)} s · {(item.size / 1048576).toFixed(2)} MB</small>
               {#if !inherit}<label class="inline">
                   <input
@@ -251,7 +328,7 @@
               Open on YouTube ↗
             </a>{:else if youtube}<small>Enter a valid YouTube link or video ID.</small>{/if}
         {/if}
-        {#if !inherit}
+        {#if !inherit && !audio}
           <label>
             Poster image<select name="poster" bind:value={poster}>
               <option value="">No poster</option>
@@ -266,7 +343,7 @@
           />{/if}
       </div>
       <div>
-        {#each videoFields as field}
+        {#each trackFields as field}
           <div class="row heading">
             <label for={field}>{field === 'title' ? 'Title' : 'Description'}</label>
             {#if !primary}<label class="inline">
@@ -284,7 +361,7 @@
               id={field}
               disabled={!primary && !overrides.includes(field)}
               value={(!primary && !overrides.includes(field)
-                ? video?.default[field]
+                ? media?.default[field]
                 : local?.[field]) ?? ''}
               maxlength="500"
             />
@@ -294,7 +371,7 @@
               id={field}
               disabled={!primary && !overrides.includes(field)}
               value={(!primary && !overrides.includes(field)
-                ? video?.default[field]
+                ? media?.default[field]
                 : local?.[field]) ?? ''}
               maxlength="4000"
               rows="5"></textarea>
@@ -310,7 +387,7 @@
     </div>
     {#if inherit}
       <p>Translate the default chapter titles. Leave a field blank to use the original.</p>
-      {#each video?.default.asset.chapters ?? [] as c}
+      {#each media?.default.asset.chapters ?? [] as c}
         <label>
           {c.start} s · {c.label}<input
             name="translation"
@@ -319,7 +396,7 @@
             value={c.translations?.[language] ?? ''}
           />
         </label>
-      {:else}<small>No chapters on the default video.</small>{/each}
+      {:else}<small>No chapters on the default {mediaType}.</small>{/each}
     {:else}
       <p>
         Start at 0 seconds. Add the next chapter at the current playback position or enter its start
@@ -367,13 +444,13 @@
     {/if}
   </section>
   <div class="row end">
-    {#if video}<button
+    {#if media}<button
         class="danger"
         type="button"
         disabled={busy}
         onclick={() => confirmDelete?.showModal()}
       >
-        <Trash size={16} />Remove video
+        <Trash size={16} />Remove {mediaType}
       </button>{/if}
     {#if message}<span role="alert">{message}</span>{:else}<small role="status">
         {busy
@@ -387,24 +464,24 @@
     <button class="primary" disabled={busy}>Save draft</button>
   </div>
 </form>
-{#if video}
-  <dialog bind:this={confirmDelete} aria-label="Remove video">
+{#if media}
+  <dialog bind:this={confirmDelete} aria-label={'Remove ' + mediaType}>
     <form method="POST" action={'?/remove&project=' + projectId} onsubmit={() => (dirty = false)}>
-      <input type="hidden" name="videoId" value={video.id} /><input
+      <input type="hidden" name="mediaId" value={media.id} /><input
         type="hidden"
         name="revision"
         value={revision}
       />
-      <h2>Remove video?</h2>
+      <h2>Remove {mediaType}?</h2>
       <p>
-        Remove “{video.name}” and its translations from the draft? The published version stays
+        Remove “{media.name}” and its translations from the draft? The published version stays
         available until you publish the removal.
       </p>
       <div class="row">
         <button type="button" onclick={() => confirmDelete?.close()}>Cancel</button><button
           class="danger"
         >
-          Remove video
+          Remove {mediaType}
         </button>
       </div>
     </form>
@@ -508,6 +585,11 @@
     font-weight: 550;
     margin-top: 12px;
   }
+  audio {
+    display: block;
+    width: 100%;
+    margin-bottom: 16px;
+  }
   video,
   .poster {
     width: 100%;
@@ -546,6 +628,24 @@
     font-size: 12px;
     border-bottom: 1px solid var(--border);
     overflow-wrap: anywhere;
+  }
+  .recording {
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: center;
+  }
+  .recording > :nth-child(even) {
+    justify-self: end;
+  }
+  .file button[aria-current] {
+    color: #056862;
+    background: #e2f6f3;
+    border-color: #81bbb7;
+  }
+  @media (max-width: 365px) {
+    .recording {
+      display: flex;
+    }
   }
   .chapter {
     align-items: flex-end;

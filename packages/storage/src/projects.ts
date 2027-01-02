@@ -1,3 +1,4 @@
+import type { StudioAudio } from '@spatial-studio/core/tracks'
 import type { StudioVideo } from '@spatial-studio/core/videos'
 import type { Snapshot } from '@spatial-studio/core/review'
 import type { StudioImage } from '@spatial-studio/core/images'
@@ -25,20 +26,24 @@ export function projectStore(url: string | undefined) {
           revision: number
           images: StudioImage[]
           videos: StudioVideo[]
+          audio: StudioAudio[]
         }[]
       >`
         SELECT p.name,p.languages,p.revision, coalesce(
           (SELECT jsonb_agg(image ORDER BY image->>'updatedAt' DESC,id)
            FROM studio_images WHERE project_id=p.id),'[]'::jsonb) AS images,coalesce(
           (SELECT jsonb_agg(video ORDER BY video->>'updatedAt' DESC,id)
-           FROM studio_videos WHERE project_id=p.id),'[]'::jsonb) AS videos
+           FROM studio_videos WHERE project_id=p.id),'[]'::jsonb) AS videos,coalesce(
+          (SELECT jsonb_agg(audio ORDER BY audio->>'updatedAt' DESC,id)
+           FROM studio_audio WHERE project_id=p.id),'[]'::jsonb) AS audio
         FROM studio_projects p WHERE p.id=${id}`
       return row
         ? {
             project: parseGeneral(row),
             revision: row.revision,
             images: row.images,
-            videos: row.videos
+            videos: row.videos,
+            audio: row.audio
           }
         : null
     },
@@ -46,26 +51,23 @@ export function projectStore(url: string | undefined) {
       project: string,
       revision: number,
       id: string,
-      image: StudioImage | StudioVideo | null,
+      item: StudioImage | StudioVideo | StudioAudio | null,
       actor: string,
-      type: 'image' | 'video' = image?.type ?? 'image'
+      type: 'image' | 'video' | 'audio' = item?.type ?? 'image'
     ) {
       return sql.begin(async (tx) => {
         const changed = await tx`UPDATE studio_projects SET revision=revision+1
           WHERE id=${project} AND revision=${revision}`
         if (!changed.count) return false
-        if (type === 'video') {
-          if (image)
-            await tx`INSERT INTO studio_videos(project_id,id,video)
-          VALUES(${project},${id},${tx.json(image as unknown as postgres.JSONValue)})
-          ON CONFLICT(project_id,id) DO UPDATE SET video=EXCLUDED.video`
-          else await tx`DELETE FROM studio_videos WHERE project_id=${project} AND id=${id}`
-        } else if (image) {
-          await tx`INSERT INTO studio_images(project_id,id,image)
-            VALUES(${project},${id},${tx.json(image as unknown as postgres.JSONValue)})
-            ON CONFLICT(project_id,id) DO UPDATE SET image=EXCLUDED.image`
+        const table = { image: 'studio_images', video: 'studio_videos', audio: 'studio_audio' }[
+          type
+        ]
+        if (item) {
+          await tx`INSERT INTO ${tx(table)}(project_id,id,${tx(type)})
+            VALUES(${project},${id},${tx.json(item as unknown as postgres.JSONValue)})
+            ON CONFLICT(project_id,id) DO UPDATE SET ${tx(type)}=EXCLUDED.${tx(type)}`
         } else {
-          await tx`DELETE FROM studio_images WHERE project_id=${project} AND id=${id}`
+          await tx`DELETE FROM ${tx(table)} WHERE project_id=${project} AND id=${id}`
         }
         await tx`INSERT INTO studio_changes(project_id,revision,actor,kind)
           VALUES(${project},${revision + 1},${actor},'saved')`
@@ -89,7 +91,8 @@ export function projectStore(url: string | undefined) {
       input: General,
       actor: string,
       promoted: StudioImage[] = [],
-      promotedVideos: StudioVideo[] = []
+      promotedVideos: StudioVideo[] = [],
+      promotedAudio: StudioAudio[] = []
     ) {
       const { name, languages } = parseGeneral(input)
       return sql.begin(async (tx) => {
@@ -102,6 +105,8 @@ export function projectStore(url: string | undefined) {
         INSERT INTO studio_changes (project_id,revision,actor,kind)
           SELECT id,revision,${actor},'saved' FROM saved`
         if (!result.count) return false
+        for (const audio of promotedAudio)
+          await tx`UPDATE studio_audio SET audio=${tx.json(audio as unknown as postgres.JSONValue)} WHERE project_id=${id} AND id=${audio.id}`
         for (const video of promotedVideos)
           await tx`UPDATE studio_videos SET video=${tx.json(video as unknown as postgres.JSONValue)} WHERE project_id=${id} AND id=${video.id}`
         for (const image of promoted)
@@ -126,12 +131,17 @@ export function projectStore(url: string | undefined) {
         await tx`UPDATE studio_projects SET name=${restore.project.name},languages=${tx.json(restore.project.languages)},revision=revision+1 WHERE id=${id}`
         const ids = keys.filter((k) => k !== 'general')
         if (ids.length) {
-          await tx`DELETE FROM studio_images WHERE project_id=${id} AND id IN ${tx(ids)}`
-          await tx`INSERT INTO studio_images(project_id,id,image)
-        SELECT ${id},(item->>'id')::uuid,item FROM jsonb_array_elements(${tx.json(restore.images.filter((i) => ids.includes(i.id)) as unknown as postgres.JSONValue)}::jsonb) item`
-          await tx`DELETE FROM studio_videos WHERE project_id=${id} AND id IN ${tx(ids)}`
-          await tx`INSERT INTO studio_videos(project_id,id,video)
-        SELECT ${id},(item->>'id')::uuid,item FROM jsonb_array_elements(${tx.json(restore.videos.filter((v) => ids.includes(v.id)) as unknown as postgres.JSONValue)}::jsonb) item`
+          for (const [table, column, media] of [
+            ['studio_images', 'image', restore.images],
+            ['studio_videos', 'video', restore.videos],
+            ['studio_audio', 'audio', restore.audio]
+          ] as const) {
+            await tx`DELETE FROM ${tx(table)} WHERE project_id=${id} AND id IN ${tx(ids)}`
+            const selected = media.filter((i) => ids.includes(i.id))
+            if (selected.length)
+              await tx`INSERT INTO ${tx(table)}(project_id,id,${tx(column)})
+        SELECT ${id},(item->>'id')::uuid,item FROM jsonb_array_elements(${tx.json(selected as unknown as postgres.JSONValue)}::jsonb) item`
+          }
         }
         await tx`INSERT INTO studio_changes(project_id,revision,actor,kind) VALUES(${id},${revision + 1},${actor},'saved')`
         return true

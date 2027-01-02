@@ -35,9 +35,64 @@ const commonVideo = {
   },
   chapters: list(chapter)
 }
+const audioMimeTypes = ['audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/flac', 'audio/wav']
+const audioMeta = { ...metadata, type: { const: 'audio' } }
+const audioVersion = { title: str, description: str, asset: ref('AudioAsset') }
 const videoMeta = { ...metadata, type: { const: 'video' } }
 const videoVersion = { title: str, description: str, asset: ref('VideoAsset') }
 export const imageSchemas = {
+  AudioVariant: {
+    type: 'object',
+    required: [
+      'id',
+      'mimeType',
+      'sampleRate',
+      'channels',
+      'duration',
+      'size',
+      'bitrate',
+      'codecs',
+      'url'
+    ],
+    properties: {
+      id: uuid,
+      mimeType: { enum: audioMimeTypes },
+      sampleRate: positive,
+      channels: positive,
+      duration: { type: 'number', exclusiveMinimum: 0 },
+      size: positive,
+      bitrate: positive,
+      codecs: str,
+      url: { ...str, format: 'uri' }
+    }
+  },
+  AudioAsset: {
+    type: 'object',
+    required: ['source', 'duration', 'chapters', 'variants'],
+    properties: {
+      source: { const: 'file' },
+      duration: { type: 'number', exclusiveMinimum: 0 },
+      chapters: list(chapter),
+      variants: { ...list(ref('AudioVariant')), minItems: 1 }
+    }
+  },
+  Audio: {
+    type: 'object',
+    required: [...Object.keys(audioMeta), 'default', 'localizations'],
+    properties: {
+      ...audioMeta,
+      default: { type: 'object', required: ['asset'], properties: audioVersion },
+      localizations: {
+        type: 'object',
+        additionalProperties: { type: 'object', properties: audioVersion }
+      }
+    }
+  },
+  LocalizedAudio: {
+    type: 'object',
+    required: [...Object.keys(audioMeta), 'language', 'assetLanguage', 'asset'],
+    properties: { ...audioMeta, ...audioVersion, language: str, assetLanguage: str }
+  },
   VideoVariant: {
     type: 'object',
     required: ['id', 'mimeType', 'width', 'height', 'duration', 'size', 'bitrate', 'codecs', 'url'],
@@ -135,7 +190,16 @@ export const imageSchemas = {
       assetLanguage: str
     }
   },
-  MediaItem: { oneOf: [ref('Image'), ref('LocalizedImage'), ref('Video'), ref('LocalizedVideo')] },
+  MediaItem: {
+    oneOf: [
+      ref('Image'),
+      ref('LocalizedImage'),
+      ref('Video'),
+      ref('LocalizedVideo'),
+      ref('Audio'),
+      ref('LocalizedAudio')
+    ]
+  },
   MediaList: {
     type: 'object',
     required: ['items', 'pagination'],
@@ -173,12 +237,12 @@ export function imagePaths(path: string, project: object[], headers: object) {
     [path]: {
       get: {
         operationId: 'listMedia',
-        summary: 'Browse images and videos',
+        summary: 'Browse images, videos and audio',
         parameters: [
           ...project,
           lang,
           expand,
-          query('type', { enum: ['image', 'video'] }),
+          query('type', { enum: ['image', 'video', 'audio'] }),
           query('search'),
           query('tag'),
           query('limit', { ...positive, maximum: 100, default: 20 }),
@@ -219,7 +283,7 @@ export function imagePaths(path: string, project: object[], headers: object) {
             description: 'Media bytes',
             headers,
             content: Object.fromEntries(
-              [...mimeTypes, 'video/mp4', 'video/webm'].map((mime) => [mime, {}])
+              [...mimeTypes, ...audioMimeTypes, 'video/mp4', 'video/webm'].map((mime) => [mime, {}])
             )
           },
           206: {

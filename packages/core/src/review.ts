@@ -1,12 +1,18 @@
+import { trackAssets, type StudioAudio } from './tracks.ts'
 import type { General } from './index.ts'
 import type { StudioImage } from './images.ts'
 import { videoAssets, type StudioVideo } from './videos.ts'
 
-export type Snapshot = { project: General; images: StudioImage[]; videos: StudioVideo[] }
+export type Snapshot = {
+  project: General
+  images: StudioImage[]
+  videos: StudioVideo[]
+  audio: StudioAudio[]
+}
 type Field = { path: string; before?: string; after?: string }
 type Change = {
   key: string
-  group: 'General' | 'Image' | 'Video'
+  group: 'General' | 'Image' | 'Video' | 'Audio'
   name: string
   kind: 'Added' | 'Removed' | 'Changed'
   fields: Field[]
@@ -43,16 +49,19 @@ export function review(draft: Snapshot, live: Snapshot | null): Change[] {
       fields
     })
   const old = new Map(
-    [...(live?.images ?? []), ...(live?.videos ?? [])].map((item) => [item.id, item])
+    [...(live?.images ?? []), ...(live?.videos ?? []), ...(live?.audio ?? [])].map((item) => [
+      item.id,
+      item
+    ])
   )
-  for (const media of [...draft.images, ...draft.videos]) {
+  for (const media of [...draft.images, ...draft.videos, ...draft.audio]) {
     const previous = old.get(media.id)
     const fields = differences(previous, media)
     if (fields.length)
       changes.push({
         key: media.id,
         name: media.name,
-        group: media.type === 'image' ? 'Image' : 'Video',
+        group: media.type === 'image' ? 'Image' : media.type === 'audio' ? 'Audio' : 'Video',
         kind: previous ? 'Changed' : 'Added',
         fields
       })
@@ -62,7 +71,7 @@ export function review(draft: Snapshot, live: Snapshot | null): Change[] {
     changes.push({
       key: media.id,
       name: media.name,
-      group: media.type === 'image' ? 'Image' : 'Video',
+      group: media.type === 'image' ? 'Image' : media.type === 'audio' ? 'Audio' : 'Video',
       kind: 'Removed',
       fields: differences(media, undefined)
     })
@@ -91,6 +100,7 @@ export function selection(
       (a, b) => a.id.localeCompare(b.id)
     )
   const images = combine(draft.images, live?.images)
+  const audio = combine(draft.audio, live?.audio)
   const videos = combine(draft.videos, live?.videos)
   if (
     live &&
@@ -98,8 +108,10 @@ export function selection(
     changes.some((c) => useDraft(c.key) !== useDraft('general'))
   )
     throw new ReviewError('Review the language switch together with all media changes.')
-  const translated = [...images, ...videos].flatMap((item) => Object.keys(item.localizations))
-  const assets = videos.flatMap(videoAssets)
+  const translated = [...images, ...videos, ...audio].flatMap((item) =>
+    Object.keys(item.localizations)
+  )
+  const assets = [...videos.flatMap(videoAssets), ...audio.flatMap((a) => trackAssets(a))]
   translated.push(
     ...assets.flatMap((a) => a.chapters.flatMap((c) => Object.keys(c.translations ?? {})))
   )
@@ -114,5 +126,5 @@ export function selection(
           'Include the poster change for “' + video.name + '” or change the poster first.'
         )
     }
-  return { project, images, videos }
+  return { project, images, videos, audio }
 }

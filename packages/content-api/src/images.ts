@@ -1,3 +1,11 @@
+import {
+  audioFiles,
+  resolveTrack,
+  matchesTrack,
+  type StudioAudio,
+  type AudioAsset,
+  type AudioFile
+} from '@spatial-studio/core/tracks'
 import { isUuid, type General } from '@spatial-studio/core'
 import {
   matchesImage,
@@ -8,7 +16,6 @@ import {
   type Variant
 } from '@spatial-studio/core/images'
 import {
-  matchesVideo,
   resolveVideo,
   videoFiles,
   type StudioVideo,
@@ -20,10 +27,14 @@ import { mediaPath } from './openapi.ts'
 type Library = {
   project: General
   images: StudioImage[]
+  audio?: StudioAudio[]
   videos?: StudioVideo[]
   releaseId?: string
 }
-type ReadFile = (file: Variant | VideoFile, range?: string) => Promise<ReadableStream<Uint8Array>>
+type ReadFile = (
+  file: Variant | VideoFile | AudioFile,
+  range?: string
+) => Promise<ReadableStream<Uint8Array>>
 export function filePath(id: string, project?: string) {
   return mediaPath + '/files/' + id + (project ? '?project=' + project : '')
 }
@@ -58,6 +69,7 @@ export async function mediaResponse(
   const {
     images,
     videos = [],
+    audio = [],
     project: { languages }
   } = library
   const q = url.searchParams
@@ -66,7 +78,8 @@ export async function mediaResponse(
     if (!isUuid(id)) return missing()
     const file =
       images.flatMap(variants).find((v) => v.id === id) ??
-      videos.flatMap(videoFiles).find((v) => v.id === id)
+      videos.flatMap(videoFiles).find((v) => v.id === id) ??
+      audio.flatMap(audioFiles).find((v) => v.id === id)
     if (!file) return missing()
     const bounds = range ? byteRange(range, file.size) : null
     headers.set('Accept-Ranges', 'bytes')
@@ -93,26 +106,30 @@ export async function mediaResponse(
   const lang = q.get('lang')
   if (lang !== null && !languages.includes(lang))
     return json({ error: 'Unknown project language.' }, 400)
-  const fileUrl = (v: Variant | VideoFile) => ({
+  const fileUrl = (v: Variant | VideoFile | AudioFile) => ({
     ...v,
     url: new URL(filePath(v.id, production ? undefined : project), url.origin).href
   })
-  const asset = (a: ImageAsset | VideoAsset): unknown => {
+  const asset = (a: ImageAsset | VideoAsset | AudioAsset): unknown => {
     if (!('source' in a)) return { ...a, variants: a.variants.map(fileUrl) }
     const poster =
-      q.get('expand') === 'poster' && a.poster ? images.find((i) => i.id === a.poster?.id) : null
+      q.get('expand') === 'poster' && 'poster' in a && a.poster
+        ? images.find((i) => i.id === a.poster?.id)
+        : null
     return {
       ...a,
       ...(poster && { poster: render(poster) }),
       ...(a.source === 'file' && { variants: a.variants.map(fileUrl) })
     }
   }
-  function render(item: StudioImage | StudioVideo): unknown {
+  function render(item: StudioImage | StudioVideo | StudioAudio): unknown {
     if (lang) {
       const localized =
         item.type === 'video'
           ? resolveVideo(item, lang, languages[0])
-          : resolveImage(item, lang, languages[0])
+          : item.type === 'audio'
+            ? resolveTrack(item, lang, languages[0])
+            : resolveImage(item, lang, languages[0])
       return { ...localized, asset: asset(localized.asset) }
     }
     return {
@@ -126,7 +143,7 @@ export async function mediaResponse(
       )
     }
   }
-  const media = [...images, ...videos]
+  const media = [...images, ...videos, ...audio]
   if (path) {
     const item = media.find((i) => i.id === path)
     return item ? json(render(item)) : missing()
@@ -142,15 +159,15 @@ export async function mediaResponse(
   )
     return json({ error: 'Expected limit 1–100 and a non-negative offset.' }, 400)
   const type = q.get('type')
-  if (type !== null && !['image', 'video'].includes(type))
-    return json({ error: 'Choose image or video.' }, 400)
+  if (type !== null && !['image', 'video', 'audio'].includes(type))
+    return json({ error: 'Choose image, video or audio.' }, 400)
   const search = q.get('search') ?? '',
     tag = q.get('tag') ?? ''
   const results = media
     .filter(
       (i) =>
         (!type || type === i.type) &&
-        (i.type === 'image' ? matchesImage(i, search, tag) : matchesVideo(i, search, tag))
+        (i.type === 'image' ? matchesImage(i, search, tag) : matchesTrack(i, search, tag))
     )
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id))
   return json({
