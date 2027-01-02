@@ -11,11 +11,14 @@ services:
     env_file: ./apps/studio/.env.local
     environment:
       ORIGIN: http://127.0.0.1:${STUDIO_PORT:-3000}
+      BODY_SIZE_LIMIT: '32M'
       STUDIO_LOCAL_EDITING: 'true'
       DELIVERY_ORIGINS: '{"default":"http://127.0.0.1:${DELIVERY_PORT:-3001}"}'
       DELIVERY_INTERNAL_ORIGIN: http://delivery:3000
 
   delivery:
+    environment:
+      ORIGIN: http://127.0.0.1:${DELIVERY_PORT:-3001}
     build:
       context: .
       args:

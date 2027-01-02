@@ -16,6 +16,12 @@ export function selectedProject(url: URL) {
   return id
 }
 
+export async function library(id: string) {
+  const record = await projects().library(id)
+  if (!record) error(404, 'Project not found.')
+  return record
+}
+
 export async function draft(id: string) {
   const record = await projects().read(id)
   if (!record) error(404, 'Project not found.')

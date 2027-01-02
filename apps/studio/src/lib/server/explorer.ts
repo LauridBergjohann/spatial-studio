@@ -1,4 +1,4 @@
-import { generalPath, openApiPath } from '@spatial-studio/content-api/openapi'
+import { mediaPath, generalPath, openApiPath } from '@spatial-studio/content-api/openapi'
 
 function origin(value: unknown, internal = false) {
   if (typeof value !== 'string') return null
@@ -43,11 +43,28 @@ export async function inspectContent(
 ) {
   const production = url.searchParams.get('environment') === 'production'
   const schema = url.searchParams.get('request') === 'openapi'
-  const path = schema ? openApiPath : generalPath + (production ? '' : '?project=' + project)
+  const media = url.searchParams.get('request') === 'media'
+  const params = new URLSearchParams()
+  if (!production) params.set('project', project)
+  if (media)
+    for (const key of ['lang', 'search', 'tag', 'limit', 'offset']) {
+      const value = url.searchParams.get(key)
+      if (value) params.set(key, value)
+    }
+  const imageId = url.searchParams.get('image') ?? ''
+  const item = media && /^[a-f0-9-]{36}$/.test(imageId) ? '/' + imageId : ''
+  const path = schema
+    ? openApiPath
+    : (media ? mediaPath + item : generalPath) + (params.size ? '?' + params : '')
   const base = production ? delivery?.publicOrigin : url.origin
   const context = {
     production,
     schema,
+    media,
+    operation: schema ? 'openapi' : media ? 'media' : 'general',
+    imageId,
+    lang: params.get('lang') ?? '',
+    search: params.get('search') ?? '',
     path,
     requestUrl: base ? base + path : null,
     studioSpec: url.origin + openApiPath,

@@ -2,8 +2,7 @@
 
 A headless CMS for websites and spatial content. This development branch supports multiple
 projects, names, content languages, draft editing, reviewable releases and invite-only Studio
-accounts. Other content types and analytics are pending. The media storage client is available for integration
-tests. There is no upload UI or public media route yet.
+accounts. The media library supports localized images. Video, audio and analytics are pending.
 
 ## Cloud development
 
@@ -82,55 +81,83 @@ outside it. The build selects the Vercel adapter when `VERCEL=1` and the Node ad
 
 ### Private media storage
 
-The database setup is independent of object storage. Keep originals in a private
-`spatial-originals` bucket on the Studio branch. Use the [Neon S3 connection settings](https://neon.com/docs/storage/get-started)
-and a [Neon credential](https://neon.com/docs/storage/authentication) with `storage:read` and
-`storage:write`. Delivery never receives this credential. Use a separate bucket for releases.
+The database setup is independent of object storage. Use two private R2 buckets. Studio reads
+and writes originals and published files using separate credentials. Delivery can only read
+the published bucket. Existing installations must apply [003-studio-images.sql](database/003-studio-images.sql)
+to Studio and [002-delivery-images.sql](database/002-delivery-images.sql) to Delivery once as
+the respective owners. Fresh installations include both migrations.
 
 | App environment file       | Variable prefix | Target            | Access                 |
 | -------------------------- | --------------- | ----------------- | ---------------------- |
-| `apps/studio/.env.local`   | `MEDIA_S3_`     | Studio originals  | Neon read and write    |
+| `apps/studio/.env.local`   | `MEDIA_S3_`     | Studio originals  | R2 Object Read & Write |
 | `apps/studio/.env.local`   | `PUBLISH_S3_`   | Delivery releases | R2 Object Read & Write |
 | `apps/delivery/.env.local` | `MEDIA_S3_`     | Delivery releases | R2 Object Read only    |
 
 For each connection, append `ENDPOINT`, `REGION`, `BUCKET`, `ACCESS_KEY_ID` and
 `SECRET_ACCESS_KEY` to the prefix. For example, `MEDIA_S3_ENDPOINT` is the HTTPS origin
-of the branch, without a bucket path. The client uses path-style requests.
-Neon credentials are branch-scoped. Write access includes deletion. Object keys such as
+of the S3 service, without a bucket path. The client uses path-style requests.
+Write access includes deletion. Object keys such as
 `projects/<project-id>/media/<asset-uuid>` organize files, but do not enforce permissions
-between sites on a shared branch. Check project access before serving objects or signing URLs.
+between sites in a shared bucket. Check project access before serving objects or signing URLs.
 
-#### Configure Cloudflare R2 for releases
+#### Configure Cloudflare R2 for images
 
-1. [Activate R2](https://developers.cloudflare.com/r2/get-started/) and create a private
-   Standard bucket such as `spatial-published-dev`. Choose [EU jurisdiction](https://developers.cloudflare.com/r2/reference/data-location/)
+1. [Activate R2](https://developers.cloudflare.com/r2/get-started/) and create two private
+   Standard buckets such as `spatial-originals-dev` and `spatial-published-dev`. Choose [EU jurisdiction](https://developers.cloudflare.com/r2/reference/data-location/)
    for EU storage. Keep the public development URL and custom domains disabled for development.
-2. Create [two R2 tokens](https://developers.cloudflare.com/r2/api/tokens/) with the permissions
-   in the table. Limit each to the release bucket. Use the S3 Access Key ID and Secret Access Key
+2. Create [three R2 tokens](https://developers.cloudflare.com/r2/api/tokens/) with the permissions
+   in the table. Limit each to its own bucket. Use the S3 Access Key ID and Secret Access Key
    shown once for each token. Neither app needs admin permissions.
-3. Stop both apps. After configuring Neon originals, supply the following setup variables
+3. Stop both apps. Supply the following setup variables
    in a private shell or secret manager. Keep them out of source control and shell history.
 
-   | Setup variable                                             | Value                                                            |
-   | ---------------------------------------------------------- | ---------------------------------------------------------------- |
-   | `R2_ACCOUNT_ID`                                            | Cloudflare account ID                                            |
-   | `R2_BUCKET`                                                | Release bucket name                                              |
-   | `R2_JURISDICTION`                                          | `eu` for EU jurisdiction or `default` for an unrestricted bucket |
-   | `R2_PUBLISH_ACCESS_KEY_ID`, `R2_PUBLISH_SECRET_ACCESS_KEY` | Publisher's S3 keys                                              |
-   | `R2_READ_ACCESS_KEY_ID`, `R2_READ_SECRET_ACCESS_KEY`       | Reader's S3 keys                                                 |
+   | Setup variable                                                 | Value                                                            |
+   | -------------------------------------------------------------- | ---------------------------------------------------------------- |
+   | `R2_ACCOUNT_ID`                                                | Cloudflare account ID                                            |
+   | `R2_ORIGINALS_BUCKET`                                          | Private originals bucket name                                    |
+   | `R2_ORIGINALS_ACCESS_KEY_ID`, `R2_ORIGINALS_SECRET_ACCESS_KEY` | Studio originals S3 keys                                         |
+   | `R2_BUCKET`                                                    | Release bucket name                                              |
+   | `R2_JURISDICTION`                                              | `eu` for EU jurisdiction or `default` for an unrestricted bucket |
+   | `R2_PUBLISH_ACCESS_KEY_ID`, `R2_PUBLISH_SECRET_ACCESS_KEY`     | Publisher's S3 keys                                              |
+   | `R2_READ_ACCESS_KEY_ID`, `R2_READ_SECRET_ACCESS_KEY`           | Reader's S3 keys                                                 |
 
-4. Run `npm run setup:r2`. It tests both stores before replacing the two release connections
+4. Run `npm run setup:r2`. It tests both stores before replacing the three storage connections
    in the existing app files. It uses S3 region `auto` and selects the endpoint for the bucket
    jurisdiction. It does not copy files, remove existing buckets, revoke old tokens or configure
    a CDN. Migrate existing media separately before switching. Clear the setup variables and restart.
 
-For an all-Neon setup, skip the R2 step. Configure the two release connections manually
-with a private bucket on the Delivery branch, a write-only publisher (`storage:write`) and a
-reader (`storage:read`).
+When retaining an existing S3-compatible originals bucket, omit all three `R2_ORIGINALS_*`
+variables. The setup script will preserve the Studio originals connection.
 
 Run `npm run test:storage` from the repository root to verify both private buckets.
 This live test writes a small random test object to each bucket, checks partial downloads
 and denied access, then removes the objects and checks that they are gone.
+
+## Image library
+
+In **Media**, add a named image with one or more single-frame JPEG, PNG, WebP or AVIF
+files. Supply variants manually. Studio detects type and dimensions from the file and keeps
+the bytes unchanged, including embedded metadata such as location. Remove sensitive metadata
+before uploading. Limits are 50 megapixels and 20 MiB per file, 30 MiB per save, 24 variants
+per motif. Set `BODY_SIZE_LIMIT=32M` on Node Studio servers. Hosting platforms may impose
+smaller request or response limits. Compose sets the Node limit automatically.
+
+Save the default image first. For another language, translate individual fields or uncheck
+**Use the default image and focal point** to supply a complete replacement set of files.
+An unchecked text field inherits its default. A checked field may be intentionally blank.
+When the project default language changes, its translation becomes the new default and the previous version remains available. Clear explicit translations before removing a language. Set the focus by clicking the preview or entering percentages. The API returns fractions.
+
+**General → Publish** reviews and publishes all saved settings and image changes together.
+Studio copies new file IDs before activating the snapshot. Only variants referenced by the
+active release are accessible via Delivery. Removal takes effect publicly on the next publish.
+There is no physical garbage collection of old or abandoned objects yet. Keep both buckets
+private. The app serves files directly, without CDN setup or automatic transcoding.
+
+- `GET /api/v1/content/media?type=image&search=forest&tag=hero&limit=20&offset=0` lists images.
+- `GET /api/v1/content/media/{id}` returns the default and all stored translations.
+- Add `lang=de` to a list or detail request to resolve text and assets for a project language.
+- Fetch the returned variant URLs directly. Studio URLs require an authenticated session.
+- In **Developer**, choose **Media · Images** and use **Apply** to update optional filters.
 
 ## Test the Content APIs
 

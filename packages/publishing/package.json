@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@spatial-studio/storage": "*",
+    "postgres": "^4.4.0",
     "@spatial-studio/core": "*"
   }
 }

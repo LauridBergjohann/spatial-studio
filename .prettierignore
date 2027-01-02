@@ -4,7 +4,7 @@ package-lock.json
 **/.vercel/
 .local/
 data/
-media/
+/media/
 published/
 analytics-data/
 secrets/

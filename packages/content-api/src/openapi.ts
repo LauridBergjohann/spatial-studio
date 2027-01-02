@@ -1,3 +1,5 @@
+import { imagePaths, imageSchemas } from './image-schema.ts'
+export const mediaPath = '/api/v1/content/media'
 export const generalPath = '/api/v1/content/general'
 export const openApiPath = '/api/v1/content/openapi.json'
 
@@ -47,6 +49,7 @@ export function contentSpec(environment: 'authoring' | 'production', secure = fa
     servers: [{ url: '/' }],
     security: studio ? [{ studioSession: [] }] : [],
     paths: {
+      ...imagePaths(mediaPath, studio ? [project] : [], headers),
       [generalPath]: {
         get: {
           operationId: 'getGeneral',
@@ -77,6 +80,7 @@ export function contentSpec(environment: 'authoring' | 'production', secure = fa
     components: {
       securitySchemes,
       schemas: {
+        ...imageSchemas,
         General: {
           type: 'object',
           required: ['name', 'languages'],

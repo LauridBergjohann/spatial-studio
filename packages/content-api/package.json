@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./images": "./src/images.ts",
     "./read": "./src/read.ts",
     "./openapi": "./src/openapi.ts"
   },

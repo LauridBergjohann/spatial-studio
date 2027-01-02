@@ -27,7 +27,7 @@
     { label: 'Pages', icon: PanelsTopLeft },
     { label: 'Collections', icon: Layers },
     { label: 'Navigation', icon: Navigation },
-    { label: 'Media', icon: Images },
+    { label: 'Media', icon: Images, href: '/media' },
     { label: 'Spatial', icon: Box },
     { label: 'Analytics', icon: ChartNoAxesColumn },
     { label: 'Developer', icon: CodeXml, href: '/developer' }

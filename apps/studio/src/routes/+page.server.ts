@@ -1,16 +1,19 @@
 import { fail, redirect } from '@sveltejs/kit'
+import { imageChanges, promoteLanguage } from '@spatial-studio/core/images'
 import { parseGeneral } from '@spatial-studio/core'
-import { PublicationConflict, publishGeneral } from '@spatial-studio/publishing'
-import { readPublished } from '@spatial-studio/storage/releases'
-import { draft, projects, releases, selectedProject } from '#lib/server/project'
+import { PublicationConflict, publishGeneral, copyImages } from '@spatial-studio/publishing'
+import { publishedLibrary } from '@spatial-studio/storage/releases'
+import { library, projects, releases, selectedProject } from '#lib/server/project'
 import type { Actions, PageServerLoad } from './$types'
 
 export const load: PageServerLoad = async ({ url }) => {
   const id = selectedProject(url)
-  const record = await draft(id)
-  const live = await readPublished(releases(), id)
+  const { project, revision, images } = await library(id)
+  const live = await publishedLibrary(releases(), id)
   return {
-    ...record,
+    project,
+    revision,
+    changes: imageChanges(images, live?.images ?? []),
     latest: await projects().latestChange(id),
     live: live?.project ?? null,
     releaseId: live?.releaseId ?? null
@@ -41,24 +44,45 @@ export const actions = {
     } catch {
       return fail(400, { message: 'Check the project name and language codes.' })
     }
-    if (!(await projects().save(id, Number(fields.get('revision')), project, locals.user!.id)))
+    const current = await library(id)
+    const primary = current.project.languages[0]
+    const images = current.images.map((i) => promoteLanguage(i, primary, project.languages[0]))
+    const promoted = images.filter((image, i) => image !== current.images[i])
+    if (
+      images.some((i) =>
+        Object.keys(i.localizations).some((tag) => !project.languages.includes(tag))
+      )
+    )
+      return fail(400, { message: 'Clear image translations in this language before removing it.' })
+    if (
+      !(await projects().save(
+        id,
+        Number(fields.get('revision')),
+        project,
+        locals.user!.id,
+        promoted
+      ))
+    )
       return conflict()
     return { message: 'Draft saved.' }
   },
   publish: async ({ url, request, locals }) => {
     const id = selectedProject(url)
     const fields = await request.formData()
-    const { project, revision } = await draft(id)
+    const { project, revision, images } = await library(id)
     if (Number(fields.get('revision')) !== revision) return conflict()
     const reviewed = fields.get('releaseId')
-    const live = await readPublished(releases(), id)
+    const live = await publishedLibrary(releases(), id)
     if (reviewed !== (live?.releaseId ?? '')) return conflict()
     let releaseId
     try {
-      releaseId = await publishGeneral(releases(), id, project, live?.releaseId ?? null)
+      await copyImages(id, images, live?.images ?? [], process.env)
+      releaseId = await publishGeneral(releases(), id, project, live?.releaseId ?? null, images)
     } catch (error) {
       if (error instanceof PublicationConflict) return conflict()
-      throw error
+      return fail(503, {
+        message: 'Could not confirm publication. Refresh to check the release before retrying.'
+      })
     }
     // The Delivery transaction has already committed. Never report a failed release here.
     try {

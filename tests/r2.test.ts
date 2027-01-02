@@ -41,6 +41,30 @@ test('R2 setup keeps the database and originals and separates the publishing cre
   }
 })
 
+test('R2 originals use a dedicated private bucket and credential only in Studio', () => {
+  const config = {
+    ...settings,
+    R2_ORIGINALS_BUCKET: 'private-originals',
+    R2_ORIGINALS_ACCESS_KEY_ID: '1'.repeat(32),
+    R2_ORIGINALS_SECRET_ACCESS_KEY: '2'.repeat(64)
+  }
+  const configured = configureR2('studio', 'MEDIA_S3_BUCKET=previous\n', config)
+  const studio = parseEnv(configured)
+  assert.equal(studio.MEDIA_S3_BUCKET, 'private-originals')
+  assert.equal(studio.PUBLISH_S3_BUCKET, settings.R2_BUCKET)
+  assert.equal(configureR2('studio', configured, config), configured)
+  assert.ok(!configureR2('delivery', '', config).includes(config.R2_ORIGINALS_SECRET_ACCESS_KEY))
+  assert.throws(() =>
+    configureR2('studio', '', { ...config, R2_ORIGINALS_BUCKET: settings.R2_BUCKET })
+  )
+  assert.throws(() =>
+    configureR2('studio', '', {
+      ...config,
+      R2_ORIGINALS_ACCESS_KEY_ID: settings.R2_READ_ACCESS_KEY_ID
+    })
+  )
+})
+
 test('default jurisdiction uses the global endpoint and invalid R2 settings are rejected', () => {
   const options = { ...settings, R2_JURISDICTION: 'default' }
   const env = parseEnv(configureR2('delivery', '', options))

@@ -21,7 +21,9 @@
   const dirty = $derived(
     name !== data.project.name || languages.join() !== data.project.languages.join()
   )
-  const pending = $derived(JSON.stringify(data.live) !== JSON.stringify(data.project))
+  const pending = $derived(
+    data.changes.length > 0 || JSON.stringify(data.live) !== JSON.stringify(data.project)
+  )
 
   function addLanguage(event: SubmitEvent) {
     event.preventDefault()
@@ -154,7 +156,7 @@
         <X size={18} />
       </button>
     </div>
-    <p>Publish these settings for {data.project.name}.</p>
+    <p>Publish the saved project and image changes for {data.project.name}.</p>
     <dl>
       <dt>Project name</dt>
       <dd>
@@ -169,9 +171,15 @@
         {data.project.languages.join(', ')}
       </dd>
     </dl>
+    {#if data.changes.length}
+      <h2>Images · {data.changes.length}</h2>
+      <ul>
+        {#each data.changes as change}<li>{change.kind} · {change.name}</li>{/each}
+      </ul>
+    {/if}
     <input type="hidden" name="revision" value={data.revision} />
     <input type="hidden" name="releaseId" value={data.releaseId ?? ''} />
-    <button class="primary">Publish settings</button>
+    <button class="primary">Publish changes</button>
   </form>
 </dialog>
 

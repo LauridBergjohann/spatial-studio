@@ -17,14 +17,17 @@
   const busy = $derived(running || !!navigating.to)
   const result = $derived(data.result)
   const project = $derived(data.projects.find((p) => p.id === data.projectId))
-  function target(production: boolean, schema: boolean) {
+  function target(production: boolean, operation: string) {
     return (
       '/developer?project=' +
       data.projectId +
       '&environment=' +
       (production ? 'production' : 'authoring') +
       '&request=' +
-      (schema ? 'openapi' : 'general')
+      operation +
+      (operation === 'media'
+        ? '&' + new URLSearchParams({ image: data.imageId, lang: data.lang, search: data.search })
+        : '')
     )
   }
   async function run() {
@@ -60,14 +63,14 @@
     aria-label="Environment"
   >
     <a
-      href={target(false, data.schema)}
+      href={target(false, data.operation)}
       aria-current={!data.production ? 'true' : undefined}
       data-sveltekit-reset="false"
     >
       <PencilLine size={16} />Authoring
     </a>
     <a
-      href={target(true, data.schema)}
+      href={target(true, data.operation)}
       aria-current={data.production ? 'true' : undefined}
       data-sveltekit-reset="false"
     >
@@ -82,17 +85,47 @@
       <h2>Request</h2>
       <select
         aria-label="Endpoint"
-        value={data.schema ? 'openapi' : 'general'}
-        onchange={(e) =>
-          goto(target(data.production, e.currentTarget.value === 'openapi'), { reset: false })}
+        value={data.operation}
+        onchange={(e) => goto(target(data.production, e.currentTarget.value), { reset: false })}
       >
         <option value="general">General settings</option>
-        <option value="openapi">OpenAPI document</option>
+        <option value="media">Media · Images</option><option value="openapi">
+          OpenAPI document
+        </option>
       </select>
     </div>
     <p>
       {data.production ? 'Spatial Delivery · Published content' : 'Spatial Studio · Saved drafts'}
     </p>
+    {#if data.media}
+      <form class="filters" method="GET">
+        <input type="hidden" name="project" value={data.projectId} /><input
+          type="hidden"
+          name="request"
+          value="media"
+        />
+        <input
+          type="hidden"
+          name="environment"
+          value={data.production ? 'production' : 'authoring'}
+        />
+        <input
+          name="image"
+          placeholder="Image ID (optional)"
+          aria-label="Image ID"
+          value={data.imageId}
+          pattern="[a-f0-9\-]{36}"
+        />
+        <input name="lang" placeholder="Language" aria-label="Language" value={data.lang} />
+        <input
+          name="search"
+          placeholder="Search list"
+          aria-label="Search list"
+          value={data.search}
+        />
+        <button>Apply</button>
+      </form>
+    {/if}
     {#if data.requestUrl}
       <div class="send">
         <div class="address"><b>GET</b><code>{data.requestUrl}</code></div>
@@ -171,6 +204,21 @@
 </section>
 
 <style>
+  .filters {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr auto;
+    gap: 8px;
+    margin: 12px 0;
+  }
+  .filters input {
+    min-width: 0;
+  }
+  @media (max-width: 640px) {
+    .filters {
+      grid-template-columns: 1fr;
+    }
+  }
+
   header p {
     overflow-wrap: anywhere;
   }
