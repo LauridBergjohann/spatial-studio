@@ -2,9 +2,11 @@
   import { page } from '$app/state'
   import { filePath } from '@spatial-studio/content-api/images'
   import { matchesImage, variants } from '@spatial-studio/core/images'
+  import { matchesVideo, videoFiles } from '@spatial-studio/core/videos'
   import Plus from '@lucide/svelte/icons/plus'
   import Search from '@lucide/svelte/icons/search'
   import Images from '@lucide/svelte/icons/images'
+  import Play from '@lucide/svelte/icons/play'
   import ArrowRight from '@lucide/svelte/icons/arrow-right'
   import Editor from './Editor.svelte'
   import type { PageProps } from './$types'
@@ -12,21 +14,43 @@
   let query = $state('')
   let tag = $state('')
   const home = $derived('/media?project=' + data.projectId)
+  const videoHome = $derived('/media/video?project=' + data.projectId)
+  const type = $derived(page.url.searchParams.get('type') ?? 'all')
+  const items = $derived(
+    [...data.images, ...data.videos].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  )
   const results = $derived(
-    data.images
-      .filter((i) => matchesImage(i, query, tag))
-      .map((image) => {
-        const asset = image.default.asset
+    items
+      .filter(
+        (i) =>
+          (type === 'all' || i.type === type) &&
+          (i.type === 'image' ? matchesImage(i, query, tag) : matchesVideo(i, query, tag))
+      )
+      .map((item) => {
+        const poster = item.type === 'video' ? item.default.asset.poster?.id : undefined
+        const asset = (item.type === 'image' ? item : data.images.find((i) => i.id === poster))
+          ?.default.asset
+        const smallest = asset?.variants.reduce((a, b) => (a.size < b.size ? a : b))
+        const count = item.type === 'image' ? variants(item).length : videoFiles(item).length
+        const description =
+          item.type === 'video' && item.default.asset.source === 'youtube'
+            ? 'YouTube'
+            : (item.type === 'image' ? 'Image' : 'Video') +
+              ' · ' +
+              count +
+              (count === 1 ? ' file' : ' files')
         return {
-          image,
-          asset,
-          smallest: asset.variants.reduce((a, b) => (a.size < b.size ? a : b)),
-          total: variants(image).length
+          item,
+          smallest,
+          description,
+          position: asset
+            ? asset.focalPoint.x * 100 + '% ' + asset.focalPoint.y * 100 + '%'
+            : 'center'
         }
       })
   )
-  const tags = $derived([...new Set(data.images.flatMap((i) => i.tags))].sort())
-  const pending = $derived(new Map(data.changes.map((c) => [c.id, c.kind])))
+  const tags = $derived([...new Set(items.flatMap((i) => i.tags))].sort())
+  const pending = $derived(new Map(data.changes.map((c) => [c.key, c.kind])))
 </script>
 
 <svelte:head><title>{data.image?.name ?? 'Media'} · Spatial Studio</title></svelte:head>
@@ -38,24 +62,33 @@
   <header>
     <div class="row">
       <h1>Media</h1>
-      <a class="button create" href={home + '&image=new'}><Plus size={16} />Add image</a>
+      <div class="actions">
+        <a class="button" href={videoHome}><Plus size={16} />Add video</a>
+        <a class="button create" href={home + '&image=new'}><Plus size={16} />Add image</a>
+      </div>
     </div>
-    <p>Manage images, file variants and translations.</p>
+    <p>Manage images, videos, file variants and translations.</p>
   </header>
   {#if data.changes.length}
-    <a class="review row" href={'/?project=' + data.projectId}>
+    <a class="review row" href={'/publish?project=' + data.projectId}>
       <span>
-        {data.changes.length} unpublished image {data.changes.length === 1 ? 'change' : 'changes'}
+        {data.changes.length} unpublished media {data.changes.length === 1 ? 'change' : 'changes'}
       </span><strong>Review & publish <ArrowRight size={16} /></strong>
     </a>
   {/if}
-  {#if data.images.length}
+  {#if items.length}
     <div class="row tools">
-      <h2>Images <small>{results.length}</small></h2>
+      <div class="tabs">
+        {#each [['all', 'All'], ['image', 'Images'], ['video', 'Videos']] as tab}
+          <a aria-current={type === tab[0] ? 'page' : undefined} href={home + '&type=' + tab[0]}>
+            {tab[1]}
+          </a>
+        {/each}
+      </div>
       <div class="search">
         <Search size={16} /><input
-          aria-label="Search images"
-          placeholder="Search images"
+          aria-label="Search media"
+          placeholder="Search media"
           type="search"
           bind:value={query}
         />
@@ -67,40 +100,86 @@
         </select>{/if}
     </div>
     <div class="grid">
-      {#each results as { image, asset, smallest, total } (image.id)}
-        <a class="card" href={home + '&image=' + image.id}>
-          <img
-            src={filePath(smallest.id, data.projectId)}
-            loading="lazy"
-            alt=""
-            style:object-position={asset.focalPoint.x * 100 + '% ' + asset.focalPoint.y * 100 + '%'}
-          />
+      {#each results as { item, smallest, description, position } (item.id)}
+        <a
+          class="card"
+          href={item.type === 'image' ? home + '&image=' + item.id : videoHome + '&id=' + item.id}
+        >
+          <div class="thumb">
+            {#if smallest}<img
+                src={filePath(smallest.id, data.projectId)}
+                loading="lazy"
+                alt=""
+                style:object-position={position}
+              />{/if}
+            {#if item.type === 'video'}<span><Play size={19} /></span>{/if}
+          </div>
           <div class="details">
-            <strong>{image.name}</strong>
+            <strong>{item.name}</strong>
             <div class="row">
-              <small>{total} {total === 1 ? 'file' : 'files'}</small><small
-                class={{ draft: pending.has(image.id) }}
-              >
-                {pending.get(image.id) ?? 'Published'}
+              <small>{description}</small><small class={{ draft: pending.has(item.id) }}>
+                {pending.get(item.id) ?? 'Published'}
               </small>
             </div>
           </div>
         </a>
-      {:else}
-        <p>No images match your filters.</p>
-      {/each}
+      {:else}<p>No media match your filters.</p>{/each}
     </div>
   {:else}
     <section class="empty">
       <div><Images size={32} /></div>
-      <h2>Add your first image</h2>
-      <p>One image can have several sizes, formats and language versions.</p>
-      <a class="button" href={home + '&image=new'}><Plus size={16} />Add image</a>
+      <h2>Start your media library</h2>
+      <p>Add an image, upload a video or link a YouTube video.</p>
     </section>
   {/if}
 {/if}
 
 <style>
+  .tabs {
+    display: flex;
+    margin-right: auto;
+    gap: 4px;
+  }
+  .tabs a {
+    font-size: 13px;
+    font-weight: 550;
+    padding: 9px 12px;
+    border-radius: 7px;
+    color: var(--muted);
+  }
+  .tabs a[aria-current] {
+    background: #e2f6f3;
+    color: #056862;
+  }
+  .thumb {
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 3/2;
+    background: linear-gradient(130deg, #163d55, #087f7e);
+  }
+  .thumb span {
+    position: absolute;
+    background: #0a233adb;
+    color: white;
+    border: 1px solid #ffffff80;
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+  }
+  .thumb img {
+    position: absolute;
+    height: 100%;
+  }
+  @media (max-width: 420px) {
+    header .actions {
+      width: 100%;
+      gap: 8px;
+    }
+  }
+
   .create {
     background: var(--teal);
     color: white;
@@ -123,22 +202,13 @@
     background: #e2f6f3;
     color: var(--teal);
   }
-  .empty a {
-    width: fit-content;
-    margin: auto;
-  }
+
   .tools {
     margin: 24px 0 16px;
     flex-wrap: wrap;
     gap: 10px;
   }
-  .tools h2 {
-    margin-right: auto;
-  }
-  .tools small {
-    margin-left: 5px;
-    font-weight: 500;
-  }
+
   .search {
     position: relative;
     flex: 0 1 270px;

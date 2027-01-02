@@ -2,7 +2,7 @@
 
 A headless CMS for websites and spatial content. This development branch supports multiple
 projects, names, content languages, draft editing, reviewable releases and invite-only Studio
-accounts. The media library supports localized images. Video, audio and analytics are pending.
+accounts. The media library supports localized images and videos. Audio and analytics are pending.
 
 ## Cloud development
 
@@ -85,7 +85,9 @@ The database setup is independent of object storage. Use two private R2 buckets.
 and writes originals and published files using separate credentials. Delivery can only read
 the published bucket. Existing installations must apply [003-studio-images.sql](database/003-studio-images.sql)
 to Studio and [002-delivery-images.sql](database/002-delivery-images.sql) to Delivery once as
-the respective owners. Fresh installations include both migrations.
+the respective owners. For video support, then run [004-studio-videos.sql](database/004-studio-videos.sql)
+in Studio and [003-delivery-videos.sql](database/003-delivery-videos.sql) in Delivery. Fresh
+installations include these migrations. Existing releases start with an empty video library.
 
 | App environment file       | Variable prefix | Target            | Access                 |
 | -------------------------- | --------------- | ----------------- | ---------------------- |
@@ -100,7 +102,7 @@ Write access includes deletion. Object keys such as
 `projects/<project-id>/media/<asset-uuid>` organize files, but do not enforce permissions
 between sites in a shared bucket. Check project access before serving objects or signing URLs.
 
-#### Configure Cloudflare R2 for images
+#### Configure Cloudflare R2 for media
 
 1. [Activate R2](https://developers.cloudflare.com/r2/get-started/) and create two private
    Standard buckets such as `spatial-originals-dev` and `spatial-published-dev`. Choose [EU jurisdiction](https://developers.cloudflare.com/r2/reference/data-location/)
@@ -139,7 +141,7 @@ In **Media**, add a named image with one or more single-frame JPEG, PNG, WebP or
 files. Supply variants manually. Studio detects type and dimensions from the file and keeps
 the bytes unchanged, including embedded metadata such as location. Remove sensitive metadata
 before uploading. Limits are 50 megapixels and 20 MiB per file, 30 MiB per save, 24 variants
-per motif. Set `BODY_SIZE_LIMIT=32M` on Node Studio servers. Hosting platforms may impose
+per motif. Set `BODY_SIZE_LIMIT=132M` on Node Studio servers. Hosting platforms may impose
 smaller request or response limits. Compose sets the Node limit automatically.
 
 Save the default image first. For another language, translate individual fields or uncheck
@@ -147,17 +149,48 @@ Save the default image first. For another language, translate individual fields 
 An unchecked text field inherits its default. A checked field may be intentionally blank.
 When the project default language changes, its translation becomes the new default and the previous version remains available. Clear explicit translations before removing a language. Set the focus by clicking the preview or entering percentages. The API returns fractions.
 
-**General → Publish** reviews and publishes all saved settings and image changes together.
+## Video library
+
+Use **Media → Add video**. Choose a YouTube URL or ID, or upload MP4 and WebM files
+(up to 128 MiB per save, 12 variants per language). Each file must have a readable video track.
+Variants should have the same timeline. Duration differences above half a second are rejected.
+Studio reads dimensions, duration, approximate bitrate and the video codec without transcoding.
+Playback depends on browser codec support. YouTube videos are referenced by ID, never downloaded.
+A poster references an existing project image. Clear poster references before removing that image.
+
+Add optional chapter titles with increasing start times in seconds, beginning at zero.
+For an uploaded video you can seek in the preview and add a chapter at that position.
+A language may reuse the default asset and translate individual chapter labels, or supply a
+different file or YouTube source with its own timeline. For a localized file video, pass
+`asset.chapters` to Page Sections' `VideoChaptersSection` together with the selected file,
+localized poster and label. The section controls presentation and playback.
+
+## Review and publish
+
+Open **Publish** to compare saved changes with the active release. Expand an item to see
+production and draft values. Select project settings, images and videos individually or
+together. Confirm **Publish selected** to activate a new snapshot. The first release needs
+project settings. Keep changes to a default language together with the related media.
+Poster references and translations must be valid in the resulting snapshot.
+
+**Discard selected** restores the selected draft entries from production, removes new
+unpublished drafts and restores draft deletions. This operation cannot be undone. Before
+the first publication, only media changes can be discarded. Other draft changes and the
+active release are unaffected. A stale revision or release requires a fresh review.
 Studio copies new file IDs before activating the snapshot. Only variants referenced by the
 active release are accessible via Delivery. Removal takes effect publicly on the next publish.
 There is no physical garbage collection of old or abandoned objects yet. Keep both buckets
 private. The app serves files directly, without CDN setup or automatic transcoding.
 
 - `GET /api/v1/content/media?type=image&search=forest&tag=hero&limit=20&offset=0` lists images.
+- `GET /api/v1/content/media?type=video&lang=de&expand=poster` returns videos with localized posters.
 - `GET /api/v1/content/media/{id}` returns the default and all stored translations.
 - Add `lang=de` to a list or detail request to resolve text and assets for a project language.
 - Fetch the returned variant URLs directly. Studio URLs require an authenticated session.
-- In **Developer**, choose **Media · Images** and use **Apply** to update optional filters.
+- File URLs support one byte range per request, including suffix and open-ended ranges.
+- In **Developer**, choose **Media** and use **Apply** to update optional filters. Switch between
+  **Raw JSON** and **Tree** for any response. Expand individual branches or expand and
+  collapse all. Copy always copies the entire JSON response.
 
 ## Test the Content APIs
 

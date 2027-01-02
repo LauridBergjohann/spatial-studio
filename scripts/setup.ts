@@ -52,12 +52,14 @@ async function provision() {
     })
     await drafts.unsafe(readFileSync('database/002-studio-auth.sql', 'utf8')).simple()
     await drafts.unsafe(readFileSync('database/003-studio-images.sql', 'utf8')).simple()
+    await drafts.unsafe(readFileSync('database/004-studio-videos.sql', 'utf8')).simple()
     await live.begin(async (tx) => {
       await tx.unsafe(`CREATE ROLE spatial_publisher LOGIN PASSWORD '${publisher}'`)
       await tx.unsafe(`CREATE ROLE spatial_reader LOGIN PASSWORD '${reader}'`)
       await tx.unsafe(readFileSync('database/001-delivery.sql', 'utf8')).simple()
     })
     await live.unsafe(readFileSync('database/002-delivery-images.sql', 'utf8')).simple()
+    await live.unsafe(readFileSync('database/003-delivery-videos.sql', 'utf8')).simple()
     const write = (file: string, lines: string[]) =>
       writeFileSync(file, lines.join('\n') + '\n', { mode: 0o600, flag: 'wx' })
     write(editorFile, [

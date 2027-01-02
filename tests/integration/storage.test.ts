@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import postgres from 'postgres'
 import { projectStore } from '@spatial-studio/storage/projects'
 import { readPublished, releaseStore } from '@spatial-studio/storage/releases'
-import { publishGeneral, PublicationConflict } from '@spatial-studio/publishing'
+import { publishRelease, PublicationConflict } from '@spatial-studio/publishing'
 
 test('draft isolation, transactional activation and read permissions on disposable Neon branches', async () => {
   const { TEST_STUDIO_URL, TEST_PUBLISH_URL, TEST_DELIVERY_URL } = process.env
@@ -32,15 +32,15 @@ test('draft isolation, transactional activation and read permissions on disposab
       revision: 2
     })
     assert.deepEqual((await pg.read(other))?.project, first)
-    await publishGeneral(writer, other, second, null)
+    await publishRelease(writer, other, second, null)
     assert.deepEqual((await readPublished(writer, other))?.project, second)
     assert.equal(await readPublished(reader, other), null)
 
-    const current = await publishGeneral(writer, 'default', first, null)
+    const current = await publishRelease(writer, 'default', first, null)
     assert.deepEqual((await readPublished(reader, 'default'))?.project, first)
-    await publishGeneral(writer, 'default', second, current)
-    await assert.rejects(publishGeneral(writer, 'default', first, current), PublicationConflict)
-    await assert.rejects(publishGeneral(writer, other, first, null), PublicationConflict)
+    await publishRelease(writer, 'default', second, current)
+    await assert.rejects(publishRelease(writer, 'default', first, current), PublicationConflict)
+    await assert.rejects(publishRelease(writer, other, first, null), PublicationConflict)
     assert.deepEqual((await readPublished(reader, 'default'))?.project, second)
     await assert.rejects(reader`SELECT * FROM delivery.releases`, { code: '42501' })
     await assert.rejects(reader`UPDATE delivery.live SET release_id = release_id WHERE false`, {

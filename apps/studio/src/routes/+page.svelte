@@ -12,7 +12,7 @@
   let { data, form }: PageProps = $props()
   let name = $state(untrack(() => data.project.name))
   let languages = $state(untrack(() => [...data.project.languages]))
-  let review: HTMLDialogElement
+
   let add: HTMLDialogElement
   let code = $state('')
   let issue = $state('')
@@ -21,9 +21,7 @@
   const dirty = $derived(
     name !== data.project.name || languages.join() !== data.project.languages.join()
   )
-  const pending = $derived(
-    data.changes.length > 0 || JSON.stringify(data.live) !== JSON.stringify(data.project)
-  )
+  const pending = $derived(data.pending > 0)
 
   function addLanguage(event: SubmitEvent) {
     event.preventDefault()
@@ -50,9 +48,10 @@
       <small class={['status', { live: !pending && !dirty }]}>
         {dirty ? 'Unsaved changes' : !data.live ? 'Not published' : pending ? 'Draft' : 'Published'}
       </small>
-      <button class="primary" disabled={dirty || !pending} onclick={() => review.showModal()}>
-        <Upload size={16} />Publish
-      </button>
+      {#if dirty}<button disabled><Upload size={16} />Review changes</button>{:else}
+        <a class="button" href={'/publish?project=' + data.projectId}>
+          <Upload size={16} />Review changes ({data.pending})
+        </a>{/if}
     </div>
   </div>
   <p>Manage your project settings and content languages.</p>
@@ -148,41 +147,6 @@
   </form>
 </dialog>
 
-<dialog bind:this={review} aria-labelledby="review-title">
-  <form method="POST" action={'?/publish&project=' + data.projectId}>
-    <div class="row">
-      <h2 id="review-title">Review publication</h2>
-      <button class="icon" type="button" aria-label="Close" onclick={() => review.close()}>
-        <X size={18} />
-      </button>
-    </div>
-    <p>Publish the saved project and image changes for {data.project.name}.</p>
-    <dl>
-      <dt>Project name</dt>
-      <dd>
-        {#if data.live && data.live.name !== data.project.name}<del>{data.live.name}</del>{/if}
-        {data.project.name}
-      </dd>
-      <dt>Content languages · default first</dt>
-      <dd>
-        {#if data.live && data.live.languages.join() !== data.project.languages.join()}<del>
-            {data.live.languages.join(', ')}
-          </del>{/if}
-        {data.project.languages.join(', ')}
-      </dd>
-    </dl>
-    {#if data.changes.length}
-      <h2>Images · {data.changes.length}</h2>
-      <ul>
-        {#each data.changes as change}<li>{change.kind} · {change.name}</li>{/each}
-      </ul>
-    {/if}
-    <input type="hidden" name="revision" value={data.revision} />
-    <input type="hidden" name="releaseId" value={data.releaseId ?? ''} />
-    <button class="primary">Publish changes</button>
-  </form>
-</dialog>
-
 <style>
   .project {
     background: white url('/layers.svg') right center / auto 100% no-repeat;
@@ -243,19 +207,6 @@
   }
   .status.live::before {
     background: #009982;
-  }
-  dd {
-    margin: 6px 0 20px;
-    overflow-wrap: anywhere;
-    font-weight: 550;
-  }
-  dt,
-  del {
-    color: var(--muted);
-    font-size: 13px;
-  }
-  del {
-    display: block;
   }
   @media (max-width: 700px) {
     .project {

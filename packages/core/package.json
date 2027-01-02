@@ -5,6 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./videos": "./src/videos.ts",
+    "./review": "./src/review.ts",
     "./images": "./src/images.ts"
   }
 }

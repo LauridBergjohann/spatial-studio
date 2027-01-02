@@ -17,7 +17,82 @@ const metadata = {
 }
 const version = { ...texts, asset: ref('ImageAsset') }
 const mimeTypes = ['image/jpeg', 'image/webp', 'image/avif', 'image/png']
+const chapter = {
+  type: 'object',
+  required: ['start', 'label'],
+  properties: {
+    start: { type: 'number', minimum: 0 },
+    label: str,
+    translations: { type: 'object', additionalProperties: str }
+  }
+}
+const commonVideo = {
+  poster: {
+    type: 'object',
+    required: ['id'],
+    properties: { id: uuid },
+    description: 'Image reference or expanded image when expand=poster.'
+  },
+  chapters: list(chapter)
+}
+const videoMeta = { ...metadata, type: { const: 'video' } }
+const videoVersion = { title: str, description: str, asset: ref('VideoAsset') }
 export const imageSchemas = {
+  VideoVariant: {
+    type: 'object',
+    required: ['id', 'mimeType', 'width', 'height', 'duration', 'size', 'bitrate', 'codecs', 'url'],
+    properties: {
+      id: uuid,
+      mimeType: { enum: ['video/mp4', 'video/webm'] },
+      width: positive,
+      height: positive,
+      duration: { type: 'number', exclusiveMinimum: 0 },
+      size: positive,
+      bitrate: positive,
+      codecs: str,
+      url: { ...str, format: 'uri' }
+    }
+  },
+  VideoAsset: {
+    oneOf: [
+      {
+        type: 'object',
+        required: ['source', 'chapters', 'duration', 'variants'],
+        properties: {
+          ...commonVideo,
+          source: { const: 'file' },
+          duration: { type: 'number', exclusiveMinimum: 0 },
+          variants: { ...list(ref('VideoVariant')), minItems: 1 }
+        }
+      },
+      {
+        type: 'object',
+        required: ['source', 'chapters', 'youtubeId'],
+        properties: {
+          ...commonVideo,
+          source: { const: 'youtube' },
+          youtubeId: { ...str, pattern: '^[a-zA-Z0-9_-]{11}$' }
+        }
+      }
+    ]
+  },
+  Video: {
+    type: 'object',
+    required: [...Object.keys(videoMeta), 'default', 'localizations'],
+    properties: {
+      ...videoMeta,
+      default: { type: 'object', required: ['asset'], properties: videoVersion },
+      localizations: {
+        type: 'object',
+        additionalProperties: { type: 'object', properties: videoVersion }
+      }
+    }
+  },
+  LocalizedVideo: {
+    type: 'object',
+    required: [...Object.keys(videoMeta), 'language', 'assetLanguage', 'asset'],
+    properties: { ...videoMeta, ...videoVersion, language: str, assetLanguage: str }
+  },
   ImageVariant: {
     type: 'object',
     required: ['id', 'mimeType', 'size', 'width', 'height', 'url'],
@@ -60,7 +135,7 @@ export const imageSchemas = {
       assetLanguage: str
     }
   },
-  MediaItem: { oneOf: [ref('Image'), ref('LocalizedImage')] },
+  MediaItem: { oneOf: [ref('Image'), ref('LocalizedImage'), ref('Video'), ref('LocalizedVideo')] },
   MediaList: {
     type: 'object',
     required: ['items', 'pagination'],
@@ -77,6 +152,7 @@ export const imageSchemas = {
 
 export function imagePaths(path: string, project: object[], headers: object) {
   const query = (name: string, schema: object = str) => ({ in: 'query', name, schema })
+  const expand = query('expand', { enum: ['poster'] })
   const byId = { name: 'id', in: 'path', required: true, schema: uuid }
   const lang = {
     ...query('lang'),
@@ -86,10 +162,10 @@ export function imagePaths(path: string, project: object[], headers: object) {
   const failure = (description: string) => ({ description })
   const responses = {
     ...(project.length ? { 401: failure('Sign in to Studio first.') } : {}),
-    404: failure('No matching project, release or image.')
+    404: failure('No matching project, release or media.')
   }
   const content = (name: string) => ({
-    description: 'Image metadata',
+    description: 'Media metadata',
     headers,
     content: { 'application/json': { schema: ref(name) } }
   })
@@ -97,11 +173,12 @@ export function imagePaths(path: string, project: object[], headers: object) {
     [path]: {
       get: {
         operationId: 'listMedia',
-        summary: 'Browse images',
+        summary: 'Browse images and videos',
         parameters: [
           ...project,
           lang,
-          query('type', { enum: ['image'] }),
+          expand,
+          query('type', { enum: ['image', 'video'] }),
           query('search'),
           query('tag'),
           query('limit', { ...positive, maximum: 100, default: 20 }),
@@ -117,23 +194,39 @@ export function imagePaths(path: string, project: object[], headers: object) {
     [path + '/{id}']: {
       get: {
         operationId: 'getMedia',
-        summary: 'Read one image',
-        parameters: [...project, byId, lang],
+        summary: 'Read one media item',
+        parameters: [...project, byId, lang, expand],
         responses: { ...responses, 200: content('MediaItem'), 400: failure('Invalid language.') }
       }
     },
     [path + '/files/{id}']: {
       get: {
-        operationId: 'getImageFile',
-        summary: 'Read an active image variant',
-        parameters: [...project, byId],
+        operationId: 'getMediaFile',
+        summary: 'Read an active media variant',
+        parameters: [
+          ...project,
+          byId,
+          {
+            in: 'header',
+            name: 'Range',
+            schema: str,
+            description: 'One byte range, for example bytes=0-1023.'
+          }
+        ],
         responses: {
           ...responses,
           200: {
-            description: 'Image bytes',
+            description: 'Media bytes',
             headers,
-            content: Object.fromEntries(mimeTypes.map((mime) => [mime, {}]))
+            content: Object.fromEntries(
+              [...mimeTypes, 'video/mp4', 'video/webm'].map((mime) => [mime, {}])
+            )
           },
+          206: {
+            description: 'Partial media response',
+            headers: { ...headers, 'Content-Range': { schema: str } }
+          },
+          416: failure('Range not satisfiable.'),
           503: failure('Storage unavailable.')
         }
       }

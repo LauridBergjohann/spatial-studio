@@ -5,7 +5,7 @@ import { editImage, inspectFile } from '../apps/studio/src/lib/server/image.ts'
 import { imageChanges, resolveImage, variants, promoteLanguage } from '@spatial-studio/core/images'
 import { mediaResponse } from '@spatial-studio/content-api/images'
 import { contentSpec, mediaPath } from '@spatial-studio/content-api/openapi'
-import { copyImages } from '@spatial-studio/publishing'
+import { copyMedia } from '@spatial-studio/publishing'
 
 const languages = ['en', 'de', 'fr']
 const project = { languages, name: 'Website' }
@@ -89,7 +89,7 @@ test('localized text inherits independently, empty alt survives and localized mo
   assert.equal(imageChanges([image], [])[0].kind, 'Added')
   assert.equal(imageChanges([], [image])[0].kind, 'Removed')
   assert.deepEqual(imageChanges([image], [image]), [])
-  await copyImages('default', [image], [localized], {})
+  await copyMedia('default', [image], [localized], {})
 })
 
 test('API returns scoped file links, filters and release metadata and checks membership before storage access', async () => {

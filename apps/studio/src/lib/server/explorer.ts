@@ -47,12 +47,12 @@ export async function inspectContent(
   const params = new URLSearchParams()
   if (!production) params.set('project', project)
   if (media)
-    for (const key of ['lang', 'search', 'tag', 'limit', 'offset']) {
+    for (const key of ['lang', 'search', 'tag', 'limit', 'offset', 'type', 'expand']) {
       const value = url.searchParams.get(key)
       if (value) params.set(key, value)
     }
-  const imageId = url.searchParams.get('image') ?? ''
-  const item = media && /^[a-f0-9-]{36}$/.test(imageId) ? '/' + imageId : ''
+  const mediaId = url.searchParams.get('id') ?? url.searchParams.get('image') ?? ''
+  const item = media && /^[a-f0-9-]{36}$/.test(mediaId) ? '/' + mediaId : ''
   const path = schema
     ? openApiPath
     : (media ? mediaPath + item : generalPath) + (params.size ? '?' + params : '')
@@ -62,7 +62,9 @@ export async function inspectContent(
     schema,
     media,
     operation: schema ? 'openapi' : media ? 'media' : 'general',
-    imageId,
+    mediaId,
+    mediaType: params.get('type') ?? '',
+    expand: params.get('expand') ?? '',
     lang: params.get('lang') ?? '',
     search: params.get('search') ?? '',
     path,

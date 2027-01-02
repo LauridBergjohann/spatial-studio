@@ -14,6 +14,7 @@
   import Users from '@lucide/svelte/icons/users'
   import LogOut from '@lucide/svelte/icons/log-out'
   import CircleUser from '@lucide/svelte/icons/circle-user'
+  import Upload from '@lucide/svelte/icons/upload'
   import Plus from '@lucide/svelte/icons/plus'
   import type { LayoutProps } from './$types'
   import './style.css'
@@ -29,6 +30,7 @@
     { label: 'Navigation', icon: Navigation },
     { label: 'Media', icon: Images, href: '/media' },
     { label: 'Spatial', icon: Box },
+    { label: 'Publish', icon: Upload, href: '/publish' },
     { label: 'Analytics', icon: ChartNoAxesColumn },
     { label: 'Developer', icon: CodeXml, href: '/developer' }
   ]
@@ -61,7 +63,10 @@
           aria-label="Current project"
           value={data.projectId}
           onchange={(e) => {
-            const target = new URL(page.url.pathname, page.url.origin)
+            const target = new URL(
+              page.url.pathname === '/media/video' ? '/media' : page.url.pathname,
+              page.url.origin
+            )
             if (page.url.pathname === '/developer') target.search = page.url.search
             target.searchParams.set('project', e.currentTarget.value)
             window.location.assign(target)
@@ -85,7 +90,10 @@
         {#if item.href}
           <a
             href={item.href + '?project=' + data.projectId}
-            aria-current={page.url.pathname === item.href ? 'page' : undefined}
+            aria-current={page.url.pathname === item.href ||
+            (item.href === '/media' && page.url.pathname.startsWith('/media/'))
+              ? 'page'
+              : undefined}
             onclick={() => (open = false)}
           >
             <item.icon size={18} />{item.label}

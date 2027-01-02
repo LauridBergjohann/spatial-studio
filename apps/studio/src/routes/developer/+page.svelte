@@ -10,6 +10,9 @@
   import Play from '@lucide/svelte/icons/play'
   import type { PageProps } from './$types'
 
+  import { tick } from 'svelte'
+  import JsonTree from './JsonTree.svelte'
+  let tree = $state(false)
   let { data }: PageProps = $props()
   let running = $state(false)
   let copied = $state('')
@@ -26,7 +29,14 @@
       '&request=' +
       operation +
       (operation === 'media'
-        ? '&' + new URLSearchParams({ image: data.imageId, lang: data.lang, search: data.search })
+        ? '&' +
+          new URLSearchParams({
+            id: data.mediaId,
+            type: data.mediaType,
+            expand: data.expand,
+            lang: data.lang,
+            search: data.search
+          })
         : '')
     )
   }
@@ -47,6 +57,8 @@
         if (copied === value) copied = ''
       }, 1800)
     } catch {
+      tree = false
+      await tick()
       if (code) window.getSelection()?.selectAllChildren(code)
     }
   }
@@ -89,9 +101,7 @@
         onchange={(e) => goto(target(data.production, e.currentTarget.value), { reset: false })}
       >
         <option value="general">General settings</option>
-        <option value="media">Media · Images</option><option value="openapi">
-          OpenAPI document
-        </option>
+        <option value="media">Media</option><option value="openapi"> OpenAPI document </option>
       </select>
     </div>
     <p>
@@ -110,10 +120,10 @@
           value={data.production ? 'production' : 'authoring'}
         />
         <input
-          name="image"
-          placeholder="Image ID (optional)"
-          aria-label="Image ID"
-          value={data.imageId}
+          name="id"
+          placeholder="Media ID (optional)"
+          aria-label="Media ID"
+          value={data.mediaId}
           pattern="[a-f0-9\-]{36}"
         />
         <input name="lang" placeholder="Language" aria-label="Language" value={data.lang} />
@@ -123,6 +133,21 @@
           aria-label="Search list"
           value={data.search}
         />
+        <select name="type" aria-label="Media type" value={data.mediaType}>
+          <option value="">All media</option><option value="image">Images</option><option
+            value="video"
+          >
+            Videos
+          </option>
+        </select>
+        <label class="expand">
+          <input
+            type="checkbox"
+            name="expand"
+            value="poster"
+            checked={data.expand === 'poster'}
+          />Expand poster
+        </label>
         <button>Apply</button>
       </form>
     {/if}
@@ -171,10 +196,18 @@
             {/if}
           </div>
         </div>
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex (Long responses must be keyboard scrollable.) -->
-        <pre role="region" tabindex="0" aria-label="Response body"><code bind:this={code}
-            >{result.json}</code
-          ></pre>
+        <div class="mode" role="group" aria-label="Response format">
+          <button aria-pressed={!tree} onclick={() => (tree = false)}>Raw JSON</button>
+          <button aria-pressed={tree} onclick={() => (tree = true)}>Tree</button>
+        </div>
+        {#if tree}
+          {#key result.json}<JsonTree json={result.json} />{/key}
+        {:else}
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex (Long responses must be keyboard scrollable.) -->
+          <pre role="region" tabindex="0" aria-label="Response body"><code bind:this={code}
+              >{result.json}</code
+            ></pre>
+        {/if}
         <div class="row details">
           <small>{result.type ?? 'Unknown content type'}</small>
           {#if result.release}<small>Release <code>{result.release}</code></small>{/if}
@@ -204,9 +237,41 @@
 </section>
 
 <style>
+  .mode {
+    display: flex;
+    gap: 3px;
+    margin-top: 12px;
+    width: fit-content;
+    background: #eff4f7;
+    border-radius: 8px;
+    padding: 3px;
+  }
+  .mode button {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 6px 12px;
+    color: var(--muted);
+  }
+  .mode button[aria-pressed='true'] {
+    color: var(--teal);
+    background: white;
+    box-shadow: 0 1px 3px #112c431a;
+  }
+  .expand {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .expand input {
+    width: auto;
+    accent-color: var(--teal);
+  }
   .filters {
     display: grid;
-    grid-template-columns: 2fr 1fr 1fr auto;
+    grid-template-columns: 1.4fr 1fr 1fr;
     gap: 8px;
     margin: 12px 0;
   }

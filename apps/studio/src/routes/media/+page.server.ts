@@ -1,5 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit'
-import { imageChanges } from '@spatial-studio/core/images'
+import { review } from '@spatial-studio/core/review'
+import { videoAssets } from '@spatial-studio/core/videos'
 import { mediaStore } from '@spatial-studio/storage/media'
 import { publishedLibrary } from '@spatial-studio/storage/releases'
 import { library, projects, releases, selectedProject } from '#lib/server/project'
@@ -19,7 +20,7 @@ export const load: PageServerLoad = async ({ url }) => {
     selected,
     image,
     language: image && languages.includes(lang) ? lang : languages[0],
-    changes: imageChanges(draft.images, live?.images ?? [])
+    changes: review(draft, live).filter((c) => c.group !== 'General')
   }
 }
 
@@ -59,7 +60,7 @@ export const actions = {
         store.close()
       }
     }
-    if (!(await projects().changeImage(id, draft.revision, image.id, image, locals.user!.id)))
+    if (!(await projects().changeMedia(id, draft.revision, image.id, image, locals.user!.id)))
       return conflict()
     redirect(
       303,
@@ -71,10 +72,14 @@ export const actions = {
     const fields = await request.formData()
     const draft = await library(project)
     const image = draft.images.find((i) => i.id === fields.get('imageId'))
+    if (image && draft.videos.flatMap(videoAssets).some((a) => a.poster?.id === image.id))
+      return fail(400, {
+        message: 'This image is a video poster. Change the poster before removing it.'
+      })
     if (
       !image ||
       draft.revision !== Number(fields.get('revision')) ||
-      !(await projects().changeImage(project, draft.revision, image.id, null, locals.user!.id))
+      !(await projects().changeMedia(project, draft.revision, image.id, null, locals.user!.id))
     )
       return conflict()
     redirect(303, '/media?project=' + project)

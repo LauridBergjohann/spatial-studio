@@ -7,13 +7,33 @@ import {
   type ImageAsset,
   type Variant
 } from '@spatial-studio/core/images'
+import {
+  matchesVideo,
+  resolveVideo,
+  videoFiles,
+  type StudioVideo,
+  type VideoAsset,
+  type VideoFile
+} from '@spatial-studio/core/videos'
 import { mediaPath } from './openapi.ts'
 
-type Library = { project: General; images: StudioImage[]; releaseId?: string }
-type ReadFile = (file: Variant) => Promise<ReadableStream<Uint8Array>>
-
+type Library = {
+  project: General
+  images: StudioImage[]
+  videos?: StudioVideo[]
+  releaseId?: string
+}
+type ReadFile = (file: Variant | VideoFile, range?: string) => Promise<ReadableStream<Uint8Array>>
 export function filePath(id: string, project?: string) {
   return mediaPath + '/files/' + id + (project ? '?project=' + project : '')
+}
+
+function byteRange(value: string, size: number) {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(value)
+  if (!match || (!match[1] && !match[2])) return null
+  const first = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]))
+  const last = match[1] && match[2] ? Math.min(size - 1, Number(match[2])) : size - 1
+  return first > last ? null : { first, last }
 }
 
 export async function mediaResponse(
@@ -22,7 +42,8 @@ export async function mediaResponse(
   project: string,
   library: Library | null,
   read: ReadFile,
-  production = false
+  production = false,
+  range: string | null = null
 ) {
   const headers = new Headers({
     'Cache-Control': 'private, no-store',
@@ -36,53 +57,78 @@ export async function mediaResponse(
     return json({ error: production ? 'No published release.' : 'Unknown project.' }, 404)
   const {
     images,
+    videos = [],
     project: { languages }
   } = library
   const q = url.searchParams
   if (path.startsWith('files/')) {
     const id = path.slice(6)
     if (!isUuid(id)) return missing()
-    const file = images.flatMap(variants).find((v) => v.id === id)
+    const file =
+      images.flatMap(variants).find((v) => v.id === id) ??
+      videos.flatMap(videoFiles).find((v) => v.id === id)
     if (!file) return missing()
+    const bounds = range ? byteRange(range, file.size) : null
+    headers.set('Accept-Ranges', 'bytes')
+    if (range && !bounds) {
+      headers.set('Content-Range', 'bytes */' + file.size)
+      return new Response(null, { status: 416, headers })
+    }
     try {
-      const stream = await read(file)
+      const stream = await read(
+        file,
+        bounds ? 'bytes=' + bounds.first + '-' + bounds.last : undefined
+      )
+      if (bounds)
+        headers.set('Content-Range', 'bytes ' + bounds.first + '-' + bounds.last + '/' + file.size)
       headers.set('Content-Type', file.mimeType)
-      headers.set('Content-Length', String(file.size))
+      headers.set('Content-Length', String(bounds ? bounds.last - bounds.first + 1 : file.size))
       headers.set('Content-Security-Policy', "default-src 'none'; sandbox")
       if (production) headers.set('Cache-Control', 'public, max-age=0, must-revalidate')
-      return new Response(stream, { headers })
+      return new Response(stream, { headers, status: bounds ? 206 : 200 })
     } catch {
-      return json({ error: 'Image storage unavailable.' }, 503)
+      return json({ error: 'Media storage unavailable.' }, 503)
     }
   }
   const lang = q.get('lang')
   if (lang !== null && !languages.includes(lang))
     return json({ error: 'Unknown project language.' }, 400)
-  const asset = (a: ImageAsset) => ({
-    ...a,
-    variants: a.variants.map((v) => ({
-      ...v,
-      url: new URL(filePath(v.id, production ? undefined : project), url.origin).href
-    }))
+  const fileUrl = (v: Variant | VideoFile) => ({
+    ...v,
+    url: new URL(filePath(v.id, production ? undefined : project), url.origin).href
   })
-  function render(image: StudioImage) {
+  const asset = (a: ImageAsset | VideoAsset): unknown => {
+    if (!('source' in a)) return { ...a, variants: a.variants.map(fileUrl) }
+    const poster =
+      q.get('expand') === 'poster' && a.poster ? images.find((i) => i.id === a.poster?.id) : null
+    return {
+      ...a,
+      ...(poster && { poster: render(poster) }),
+      ...(a.source === 'file' && { variants: a.variants.map(fileUrl) })
+    }
+  }
+  function render(item: StudioImage | StudioVideo): unknown {
     if (lang) {
-      const localized = resolveImage(image, lang, languages[0])
+      const localized =
+        item.type === 'video'
+          ? resolveVideo(item, lang, languages[0])
+          : resolveImage(item, lang, languages[0])
       return { ...localized, asset: asset(localized.asset) }
     }
     return {
-      ...image,
-      default: { ...image.default, asset: asset(image.default.asset) },
+      ...item,
+      default: { ...item.default, asset: asset(item.default.asset) },
       localizations: Object.fromEntries(
-        Object.entries(image.localizations).map(([k, l]) => [
+        Object.entries(item.localizations).map(([k, l]) => [
           k,
           l.asset ? { ...l, asset: asset(l.asset) } : l
         ])
       )
     }
   }
+  const media = [...images, ...videos]
   if (path) {
-    const item = images.find((i) => i.id === path)
+    const item = media.find((i) => i.id === path)
     return item ? json(render(item)) : missing()
   }
   const limit = Number(q.get('limit') ?? 20),
@@ -95,9 +141,18 @@ export async function mediaResponse(
     offset < 0
   )
     return json({ error: 'Expected limit 1–100 and a non-negative offset.' }, 400)
-  if (q.has('type') && q.get('type') !== 'image')
-    return json({ error: 'Only image is supported.' }, 400)
-  const results = images.filter((i) => matchesImage(i, q.get('search') ?? '', q.get('tag') ?? ''))
+  const type = q.get('type')
+  if (type !== null && !['image', 'video'].includes(type))
+    return json({ error: 'Choose image or video.' }, 400)
+  const search = q.get('search') ?? '',
+    tag = q.get('tag') ?? ''
+  const results = media
+    .filter(
+      (i) =>
+        (!type || type === i.type) &&
+        (i.type === 'image' ? matchesImage(i, search, tag) : matchesVideo(i, search, tag))
+    )
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id))
   return json({
     items: results.slice(offset, offset + limit).map(render),
     pagination: { total: results.length, limit, offset }

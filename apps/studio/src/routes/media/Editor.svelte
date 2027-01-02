@@ -64,7 +64,7 @@
         class="button"
         href={'/developer?project=' +
           projectId +
-          '&request=media&image=' +
+          '&request=media&id=' +
           image.id +
           '&lang=' +
           language}
